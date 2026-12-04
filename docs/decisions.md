@@ -1,0 +1,60 @@
+# Decision Record — Aviation Compliance Platform
+
+Working record for `docs/spec.md`. **Agreed** = settled with the owner. **Proposed** = Claude's default, open to correction.
+
+## Product
+| # | Decision | Status |
+|---|---|---|
+| P1 | Output is a compliance matrix (requirement → manual reference → status → quoted evidence), not a 1–10 score | Agreed |
+| P2 | Four statuses: Covered / Partial / Possibly non-compliant / No evidence found. Defined per obligation (see A2) | Agreed |
+| P3 | Decision support only: every AI finding is reviewed (accept / change status + note / reject); AI vs human-reviewed shown distinctly | Agreed |
+| P4 | Users: operators' compliance managers and external auditors, served by a single reviewer role. Basic login (public server + paid LLM calls) | Proposed |
+| P5 | Hebrew + English documents; UI supports RTL | Agreed |
+| P6 | Export matrix to XLSX | Proposed |
+
+## Scope
+| # | Decision | Status |
+|---|---|---|
+| S1 | MVP: upload requirements (XLSX/CSV) · upload manuals (PDF/DOCX) → async ingestion · plan → approve → assess · matrix + finding detail with linked evidence · review · export · login | Agreed |
+| S2 | Below the cut line, in order: ① amendment drafting ② re-check after a manual revision (stale findings) ③ reviewer search screen | Agreed |
+| S3 | Out: MCP, multi-role/multi-tenant, OCR of scanned PDFs, editing manuals, tracking regulator updates | Agreed |
+| S4 | Build order: repo/CI/CD/AWS + eval datasets → data model, import, ingestion, hybrid search → assessment agent → planning, runs, matrix, review, export → frontend → failure paths, Langfuse, evals → cut-line features. If behind schedule inside the MVP, simplify: CloudWatch alarm → page refresh instead of live progress → CSV instead of XLSX → build images on EC2 instead of ECR. (Moved out of spec.md for the 4-page limit; belongs in the implementation plan) | Proposed |
+
+## Data
+| # | Decision | Status |
+|---|---|---|
+| D1 | Real-world aviation documents may be used where authorized (educational purposes) for development and validation; not committed to the repo; company/source not identified | Agreed |
+| D2 | Evaluation uses synthetic or controlled datasets with predefined expected outcomes (ground truth): about 40 requirements across 4–5 topics; manuals with planted covered / partial / contradicted / missing cases | Agreed |
+| D3 | Separate eval datasets for planning (recall) and assessment (status accuracy, quote-verification rate). They form a repeatable baseline for every change to chunking, retrieval, prompts, agent logic and LLM selection | Agreed |
+| D4 | System is data-agnostic: works with any regulation list and manuals, no code change | Agreed |
+
+## AI
+| # | Decision | Status |
+|---|---|---|
+| A1 | Planning = one structured LLM call: request + requirement library → selected IDs + reason each; biased to inclusion; shows nearest excluded. Pre-fills an editable checklist; manual selection is the fallback | Agreed |
+| A2 | Assessment = the one real agent (LangGraph): split requirement into obligations → loop: search / read_section → per-obligation covered or not found → status + quotes | Agreed |
+| A3 | Loop bounded (≈3 search rounds); exhausted budget → "No evidence found" | Agreed |
+| A4 | Hybrid retrieval (pgvector + Postgres full-text), always across all manuals in the corpus | Agreed |
+| A5 | Every quote verified in code to exist in its cited chunk before a finding is saved | Agreed |
+| A6 | All LLM calls traced in Langfuse | Agreed (course requirement) |
+| A7 | Chat LLM: Claude Opus 5.5 (`claude-opus-5-5`) via the Anthropic API, using the owner's $100/month API credits. Model configurable (env setting); OpenAI chat is the fallback if credits run out. No self-hosted models. Optional, time-boxed model comparison only after the MVP works | Agreed |
+| A8 | Embeddings: OpenAI text-embedding-3-large at 1536 dimensions, chosen independently of the chat model; fixed for the project | Agreed |
+| A9 | The LLM labels each obligation (covered / contradicted / not found); code derives the finding status deterministically (any contradicted → Possibly non-compliant; all covered → Covered; none covered → No evidence found; else Partial) | Proposed |
+| A10 | An unverifiable quote is dropped and its obligation becomes "not found"; the drop is logged in the trace | Proposed |
+
+## Architecture
+| # | Decision | Status |
+|---|---|---|
+| R1 | Option A: compliance-api (owns all data, business logic, review) + ai-worker (stateless, SQS consumer, reads/writes only via compliance-api HTTP) | Agreed |
+| R2 | Retrieval is an internal module of compliance-api with a strict boundary (depends only on documents/chunks) | Agreed |
+| R3 | SQS jobs: ingest-document, plan-run, assess-requirement; retries then DLQ | Proposed |
+| R4 | Python + FastAPI, Postgres + pgvector, S3, EC2 + Docker Compose, GitHub Actions CI/CD | Agreed |
+| R6 | Database: Amazon RDS for PostgreSQL (pgvector) in deployment; PostgreSQL + pgvector in Docker for local dev and CI. Owner has full AWS access (course account or own account); IAM instance role design stands | Agreed |
+| R7 | The retrieval module is the only component that calls the embedding model (chunks at ingest and queries at search), so one embedding config exists | Proposed |
+| R8 | The worker never holds AWS data credentials: it downloads files through short-lived presigned S3 URLs issued by compliance-api | Proposed |
+| R9 | Images built in CI and pushed to Amazon ECR; EC2 pulls them on deploy (no builds on the instance). CloudWatch: container logs + an alarm when the DLQ is not empty | Proposed |
+| R10 | Cost guards: OpenAI and Anthropic budget limits; per-requirement tool-call cap; login required for every action that spends tokens | Proposed |
+| R5 | UI: Next.js + TypeScript + Tailwind + shadcn/ui; polished compliance workspace limited to MVP screens; Hebrew/RTL + mixed content. Frontend mostly delegated to Claude | Agreed |
+
+## Open
+- Which components the owner implements personally (planning phase, not spec)

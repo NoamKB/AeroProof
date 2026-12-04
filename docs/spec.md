@@ -1,0 +1,164 @@
+# Aviation Compliance Workspace — Spec
+
+Checks an air operator's manuals against regulatory requirements and produces an evidence-linked compliance matrix. Decision support, not a regulator: every AI finding cites quoted manual text and is reviewed by a person.
+
+## 1. Business
+
+Air operators keep long manuals (OM-A…D, training, QA) that must satisfy aviation regulations. Compliance managers check this by hand: for each regulation paragraph they find the manual sections that meet it and record them in a **compliance matrix** for the authority. It is slow, it is repeated whenever a manual changes, and it mixes Hebrew regulations with Hebrew/English manuals. **Users:** operators' compliance managers and external auditors who assess operational manuals against regulatory requirements, identify gaps and review the supporting evidence.
+
+## 2. Solution and scope
+
+The user describes what to check in plain language. An AI planning step proposes the relevant requirements, and the user edits and approves the list. An **assessment agent** then splits each requirement into obligations, searches all manuals for evidence, and returns a status with verified quotes and a suggested fix. The user reviews every finding and exports the matrix.
+
+| In scope (MVP) | Out of scope |
+|---|---|
+| Requirement import (XLSX/CSV), manual upload (PDF/DOCX, text-based), async ingestion | OCR of scanned PDFs, editing manuals |
+| AI plan → editable checklist → approval | Autonomous compliance decisions |
+| Agentic assessment, 4 statuses, verified quotes | Multiple roles or organizations, MCP |
+| Matrix, evidence view, review (accept / change / reject), XLSX export | Tracking regulator updates |
+| Hebrew + English, RTL UI, login | |
+| **Below the cut line, in order:** ① amendment drafting for gaps ② re-check of findings after a manual revision ③ reviewer search screen | |
+
+**Statuses** (per requirement, derived from its obligations): **Covered**: every obligation has evidence · **Partial**: some do · **Possibly non-compliant**: a quote contradicts an obligation (e.g., a 20-min reserve where 30 is required) · **No evidence found**: nothing found within the search budget. The last one does not claim a gap. The reviewer decides.
+
+## 3. User flow
+
+```mermaid
+sequenceDiagram
+  actor U as Compliance manager
+  participant API as compliance-api
+  participant Q as SQS
+  participant W as ai-worker
+  U->>API: Upload requirements + manuals
+  API->>Q: ingest job → W parses + chunks → API embeds + indexes
+  U->>API: "Check crew training, recurrency and records"
+  API->>Q: plan job → W returns proposed requirements + reasons
+  U->>API: Edit checklist, approve
+  API->>Q: one assess job per requirement
+  W->>API: search / read_section (loop) → finding
+  U->>API: Matrix → finding → evidence → accept / change / reject → export XLSX
+```
+The user works only with compliance-api through the UI. Every slow step (ingestion, planning, assessment) goes through the SQS queue to ai-worker, so the user is never kept waiting on an LLM. The worker reports results back to compliance-api, and the UI shows progress as they arrive. The two human checkpoints are approving the plan and reviewing each finding.
+
+## 4. Service architecture
+
+```mermaid
+flowchart LR
+  UI[frontend<br/>Next.js] -->|REST + JWT| API[compliance-api<br/>FastAPI]
+  API --> DB[(PostgreSQL + pgvector)]
+  API --> S3[(S3 documents)]
+  API -->|enqueue| Q[SQS jobs] --> W[ai-worker<br/>LangGraph]
+  Q -.3 failed receives.-> DLQ[SQS DLQ]
+  W -->|HTTP tools, service token| API
+  W --> LLM[Claude API]
+  API --> EMB[OpenAI embeddings]
+  W --> LF[Langfuse]
+```
+The frontend calls only compliance-api, which stores data and queues jobs. ai-worker consumes jobs, calls Claude, and calls compliance-api back over HTTP for retrieval and to save results. A job that fails 3 times moves to the DLQ (dead-letter queue).
+
+| Service | Responsibility | Owns |
+|---|---|---|
+| frontend | Workspace UI: documents, plan checklist, matrix, evidence, review. Hebrew RTL | nothing |
+| compliance-api | Auth, requirements, documents, runs, findings, review, export. **Retrieval module** (hybrid search, the only component that calls the embedding model) | DB, S3 bucket, SQS producer |
+| ai-worker | Stateless SQS consumer: document parsing and chunking, planning call, assessment agent | nothing; reads and writes only through compliance-api |
+
+**AI proposes, the API decides.** The worker has no DB or S3 credentials (files come via presigned URLs). Its endpoints: `POST /internal/search`, `GET /internal/chunks/{id}/section`, `PUT /internal/runs/{id}/plan`, `POST /internal/run-items/{id}/finding`.
+
+## 5. AI design
+
+**Component roles.** The compliance-api owns the knowledge base and retrieval capabilities. The ai-worker executes ingestion and planning jobs and hosts the LangGraph assessment agent. The agent uses the compliance-api's retrieval endpoints as tools, forming the Agentic RAG workflow.
+
+**Ingestion (worker).** Parse PDF/DOCX → split on the manual's section numbering (e.g., `OM-A 8.1.2`), keeping the section path and page on each chunk → the API embeds the chunks (OpenAI `text-embedding-3-large`, 1536 dims) and indexes them for vector and keyword search.
+
+**Planning (one structured LLM call, not an agent).** Input: the request and the requirement library (~40 items). Output: `[{requirement_id, include, reason}]`, biased toward inclusion, plus the nearest excluded items. It pre-fills the checklist; if it fails, the user picks requirements by hand.
+
+**Assessment agent (LangGraph, one job per requirement).**
+
+```
+decompose → obligations[]
+loop (max 3 rounds, ≤10 tool calls):
+   pick uncovered obligations → search(query, HE/EN) | read_section(chunk_id)
+   label each obligation: covered | contradicted | not_found (+ quotes, chunk_ids)
+finalize → rationale + suggested fix
+code: verify quotes → derive status → POST finding
+```
+- **Hybrid search:** pgvector similarity + Postgres full-text (`simple` config, no Hebrew stemmer), merged with Reciprocal Rank Fusion, across **all** manuals.
+- **Quote verification (code):** each quote must appear in its cited chunk after whitespace normalization. A quote that fails is dropped and its obligation becomes `not_found`.
+- **Status is computed by code, not the LLM:** any contradicted → Possibly non-compliant; all covered → Covered; none covered → No evidence found; otherwise Partial.
+- **Models:** chat LLM is configurable (default `claude-opus-5-5`). An optional, time-boxed comparison of 2–3 hosted models on the eval set runs only after the MVP works. Every LLM call is traced in Langfuse with `run_id` and `requirement_id`.
+
+**Rejected alternatives:** single-shot RAG with a 1–10 score, the old prototype (misses evidence spread across manuals; a score is not actionable) · planner as an agent (a call + editable checklist is simpler) · sync AI service, no queue (runs take minutes; no retry) · retrieval as its own service (no separate scaling need).
+
+## 6. Requirements
+
+| ID | Functional requirement |
+|---|---|
+| FR-1 | Login (single reviewer role); every endpoint requires a JWT |
+| FR-2 | Import requirements from XLSX/CSV (reference, topic, text; Hebrew or English) |
+| FR-3 | Upload manuals (PDF/DOCX ≤ 20 MB). Returns 202. Status `queued → processing → ready / failed` |
+| FR-4 | Create a run from a plain-language request. Planner proposes requirements with reasons; the user edits and approves |
+| FR-5 | Approved run assesses each requirement asynchronously, with live progress |
+| FR-6 | Matrix: requirement, status, manual references, AI vs reviewed, filter by status |
+| FR-7 | Finding detail: obligations, verified quotes linked to the full section text, rationale, suggested fix |
+| FR-8 | Review: accept, change status with a note, or reject. Every review action is logged (who, before, after, when) |
+| FR-9 | Export the matrix to XLSX, including review state |
+
+| Area | Non-functional requirement |
+|---|---|
+| Reliability | The UI never waits on an LLM. Jobs are idempotent (finding upserted per run item), so redelivery creates no duplicate |
+| Traceability | Each finding stores model, prompt version, chunk IDs and Langfuse trace ID |
+| Errors | Every non-2xx returns `{error: {code, message, request_id}}` |
+| Security | Private S3, IAM instance role (no AWS keys on the box), service token between services, secrets in env |
+| Cost | Tool-call cap per requirement, provider budget limits, login before any token spend. Estimate ≈ $5 per 15-requirement run on Opus 5.5 |
+
+**Failure behavior**
+
+| Situation | Behavior |
+|---|---|
+| LLM error or timeout in a job | SQS retry → DLQ after 3 receives; item `failed`, run completes with "n failed", item retryable from the UI |
+| Model output fails schema | One repair attempt, then item `failed: invalid_model_output` |
+| PDF has no extractable text (scanned) | Document `failed: no_extractable_text` |
+| Same file uploaded twice | sha256 match → 409 with the existing document ID |
+
+## 7. Data model
+
+Arrows are foreign keys: CHUNK→DOCUMENT, RUN_ITEM→RUN and REQUIREMENT, FINDING→RUN_ITEM (1:1), EVIDENCE→FINDING and CHUNK, REVIEW_EVENT→FINDING.
+
+| Entity | Key fields |
+|---|---|
+| REQUIREMENT | id, ref (e.g., chapter/section), topic, text, language |
+| DOCUMENT | id, title, doc_type (OM-A, OM-D, QA…), language, s3_key, sha256, status |
+| CHUNK | id, document_id, section_path, page, text, embedding `vector(1536)`, tsv |
+| RUN | id, request_text, status (`planning / plan_ready / running / completed`), created_by |
+| RUN_ITEM | id, run_id, requirement_id, included, planner_reason, job_status, attempts |
+| FINDING | id, run_item_id (unique), ai_status, obligations jsonb, rationale, suggested_fix, model, trace_id, review_status (`pending / accepted / changed / rejected`), final_status, note |
+| EVIDENCE / REVIEW_EVENT | finding_id, chunk_id, obligation_idx, quote / finding_id, actor, before, after, at |
+
+## 8. Cloud architecture (AWS)
+
+```mermaid
+flowchart LR
+  U[Browser] -->|HTTPS| EC2
+  GH[GitHub Actions] -->|images| ECR[(ECR)] --> EC2
+  subgraph AWS
+    EC2[EC2 · Docker Compose · IAM role<br/>frontend · compliance-api · ai-worker]
+    EC2 --> RDS[(RDS PostgreSQL<br/>+ pgvector)]
+    EC2 --> S3[(S3)]
+    EC2 --> SQS[SQS + DLQ]
+    EC2 -.-> CW[CloudWatch<br/>logs + DLQ alarm]
+  end
+  EC2 --> EXT[Claude API · OpenAI · Langfuse]
+```
+
+One EC2 instance runs the three containers. Its IAM role grants S3 and SQS access, so no AWS keys are stored on it. All state is in RDS and S3, so EC2 can be rebuilt from the ECR images. CloudWatch collects logs and alarms when a job lands in the DLQ. Only the frontend port is public, and it proxies `/api/*` to compliance-api. **CI** (every PR): lint, unit and API tests, frontend build. **CD** (merge to `main`): build → ECR → deploy → poll `/health`, then a scripted demo smoke test. Local dev and CI use PostgreSQL + pgvector in Docker.
+
+## 9. Test plan
+
+| Level | What | How |
+|---|---|---|
+| Unit | Section-aware chunker (HE/EN), status derivation, quote verification, rank fusion, requirement import | pytest, table-driven |
+| API | Endpoints, auth, review transitions, structured errors, idempotent finding upsert | TestClient + Postgres container; S3/SQS via moto; fake embedding vectors |
+| Worker | Agent loop bound, not-found, contradiction and schema-repair paths | Scripted fake chat model, no network |
+| AI eval (manual, not a CI gate) | **Planning:** recall on ~10 requests. **Assessment:** status accuracy vs ground truth on ~15 requirements; quote-verification pass rate | Langfuse datasets; results recorded in the repo |
+
+**Data.** *Development and validation:* real-world aviation manuals and regulations, used where authorized for educational purposes. They are not committed to the repository and their source is not identified. *Evaluation:* synthetic or controlled datasets with predefined expected outcomes (ground truth): about 40 requirements across 5 topics, and manuals with planted covered, partial, contradicted and missing cases. Expected outcomes are fixed when a dataset is written and checked by the owner, never taken from system output. The eval sets are a **repeatable baseline**: every change to chunking, retrieval, prompts, agent logic or the LLM is measured against them before it is kept.
