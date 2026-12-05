@@ -1,4 +1,4 @@
-# Decision Record — Aviation Compliance Platform
+# Decision Record — AeroComply
 
 Working record for `docs/spec.md`. **Agreed** = settled with the owner. **Proposed** = Claude's default, open to correction.
 
