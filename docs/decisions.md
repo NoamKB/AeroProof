@@ -38,9 +38,10 @@ Working record for `docs/spec.md`. **Agreed** = settled with the owner. **Propos
 | A5 | Every quote verified in code to exist in its cited chunk before a finding is saved | Agreed |
 | A6 | All LLM calls traced in Langfuse | Agreed (course requirement) |
 | A7 | Chat LLM: Claude Opus 5.5 (`claude-opus-5-5`) via the Anthropic API, using the owner's $100/month API credits. Model configurable (env setting); OpenAI chat is the fallback if credits run out. No self-hosted models. Optional, time-boxed model comparison only after the MVP works | Agreed |
-| A8 | Embeddings: OpenAI text-embedding-3-large at 1536 dimensions, chosen independently of the chat model; fixed for the project | Agreed |
+| A8 | Embeddings: OpenAI `text-embedding-3-large` at 1536 dimensions, chosen independently of the chat model; fixed for the project. **Why: Hebrew support.** One multilingual model puts Hebrew and English text in the same vector space, so a Hebrew requirement can find evidence in an English manual and the reverse. It also covers a gap in keyword search: Postgres full-text has no Hebrew stemmer, and Hebrew attaches prefixes ("and", "the", "in", "to", "from") to the word itself, so exact-word matching misses many relevant passages. Hebrew retrieval quality is an assumption until measured on the eval set (D3) | Agreed |
 | A9 | The LLM labels each obligation (covered / contradicted / not found); code derives the finding status deterministically (any contradicted → Possibly non-compliant; all covered → Covered; none covered → No evidence found; else Partial) | Proposed |
 | A10 | An unverifiable quote is dropped and its obligation becomes "not found"; the drop is logged in the trace | Proposed |
+| A11 | Structured regulatory requirement library: requirements are imported (S1) as predefined, individually identifiable records in PostgreSQL. The AI selects, decomposes and assesses them; it never defines them. Full rationale under [Rationale → A11](#a11--structured-regulatory-requirement-library). Clarifies existing design (S1, D4, A1, A2); no change to architecture or scope | Agreed (2026-12-04) |
 
 ## Architecture
 | # | Decision | Status |
@@ -55,6 +56,21 @@ Working record for `docs/spec.md`. **Agreed** = settled with the owner. **Propos
 | R9 | Images built in CI and pushed to Amazon ECR; EC2 pulls them on deploy (no builds on the instance). CloudWatch: container logs + an alarm when the DLQ is not empty | Proposed |
 | R10 | Cost guards: OpenAI and Anthropic budget limits; per-requirement tool-call cap; login required for every action that spends tokens | Proposed |
 | R5 | UI: Next.js + TypeScript + Tailwind + shadcn/ui; polished compliance workspace limited to MVP screens; Hebrew/RTL + mixed content. Frontend mostly delegated to Claude | Agreed |
+
+## Rationale
+
+### A11 — Structured regulatory requirement library
+**Decision.** Regulatory requirements are imported as predefined, individually identifiable records in PostgreSQL (the REQUIREMENT table, filled from XLSX/CSV). The system does not retrieve and interpret regulatory documents at run time to work out what the requirements are.
+
+**Why.**
+- **Controlled baseline.** The choice is intentional. A fixed set of requirement records reduces the AI's room for interpretation and the risk of overlooking, inventing or unintentionally modifying a regulatory requirement.
+- **Predictable, traceable, auditable.** Every finding points to one fixed requirement record, so the assessment process is more deterministic in nature: predictable, traceable and auditable. This does not claim that the AI workflow itself is fully deterministic. Planning and assessment are still LLM steps.
+- **Clear division of responsibility.** The AI selects relevant requirements (A1), decomposes them into obligations (A2) and evaluates evidence from company manuals. It does not define the regulatory requirements.
+- **Data-driven, not hardcoded.** The library is data. It can be expanded or updated by importing requirements, without changing application code (D4).
+
+**Limits.** This approach does not guarantee completeness. It depends on the quality of the imported requirements and on the human approval of the assessment checklist (A1).
+
+**Alternative not chosen.** Retrieving and interpreting regulatory documents dynamically at run time would let the AI decide what each requirement says. That would undermine the controlled baseline and make a finding harder to trace back to a stable requirement.
 
 ## Open
 - Which components the owner implements personally (planning phase, not spec)

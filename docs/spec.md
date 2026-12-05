@@ -64,30 +64,32 @@ The frontend calls only compliance-api, which stores data and queues jobs. ai-wo
 
 **AI proposes, the API decides.** The worker has no DB or S3 credentials (files come via presigned URLs). Its endpoints: `POST /internal/search`, `GET /internal/chunks/{id}/section`, `PUT /internal/runs/{id}/plan`, `POST /internal/run-items/{id}/finding`.
 
-## 5. AI design
+## 5. AI pipeline: ingestion → planning → assessment
 
-**Component roles.** The compliance-api owns the knowledge base and retrieval capabilities. The ai-worker executes ingestion and planning jobs and hosts the LangGraph assessment agent. The agent uses the compliance-api's retrieval endpoints as tools, forming the Agentic RAG workflow.
+Three stages, each an ai-worker job taken from the SQS queue. The LLM proposes; code verifies quotes and computes each status; a person approves the plan and reviews every finding (§3).
 
-**Ingestion (worker).** Parse PDF/DOCX → split on the manual's section numbering (e.g., `OM-A 8.1.2`), keeping the section path and page on each chunk → the API embeds the chunks (OpenAI `text-embedding-3-large`, 1536 dims) and indexes them for vector and keyword search.
+**① Ingestion: make manuals searchable.** Parse PDF/DOCX → split on section numbering (e.g., `OM-A 8.1.2`), keeping section path and page per chunk → the API embeds the chunks (OpenAI `text-embedding-3-large`, 1536 dims) and indexes them for vector and keyword search.
 
-**Planning (one structured LLM call, not an agent).** Input: the request and the requirement library (~40 items). Output: `[{requirement_id, include, reason}]`, biased toward inclusion, plus the nearest excluded items. It pre-fills the checklist; if it fails, the user picks requirements by hand.
+**② Planning: what to check (one LLM call, not an agent).** Input: the request + the requirement library (~40 items). Output: `[{requirement_id, include, reason}]`, biased toward inclusion, plus nearest excluded items. It pre-fills the checklist the user edits and approves (or picks by hand).
 
-**Assessment agent (LangGraph, one job per requirement).**
+**③ Assessment: is each requirement met? (LangGraph agent, Agentic RAG, one job each).** The agent splits the requirement into **obligations**, the separate duties it contains (e.g., "hold a 30-min fuel reserve" and "record it"), and searches all manuals for each with hybrid search (pgvector + Postgres full-text, `simple` config, no Hebrew stemmer, merged by Reciprocal Rank Fusion):
 
 ```
 decompose → obligations[]
 loop (max 3 rounds, ≤10 tool calls):
    pick uncovered obligations → search(query, HE/EN) | read_section(chunk_id)
    label each obligation: covered | contradicted | not_found (+ quotes, chunk_ids)
-finalize → rationale + suggested fix
-code: verify quotes → derive status → POST finding
+finalize → rationale + suggested fix · code: verify quotes → derive status → POST finding
 ```
-- **Hybrid search:** pgvector similarity + Postgres full-text (`simple` config, no Hebrew stemmer), merged with Reciprocal Rank Fusion, across **all** manuals.
+
+**Guardrails: limits on what the AI can get wrong.**
+- **Fixed requirement library:** requirements are imported (FR-2) as fixed, identifiable records, not interpreted from regulation text. The AI selects, decomposes and assesses them but never defines them: less room to miss, invent or alter one; traceable and auditable, not deterministic. The library is data, not code; completeness depends on it and the approved checklist.
 - **Quote verification (code):** each quote must appear in its cited chunk after whitespace normalization. A quote that fails is dropped and its obligation becomes `not_found`.
 - **Status is computed by code, not the LLM:** any contradicted → Possibly non-compliant; all covered → Covered; none covered → No evidence found; otherwise Partial.
-- **Models:** chat LLM is configurable (default `claude-opus-5-5`). An optional, time-boxed comparison of 2–3 hosted models on the eval set runs only after the MVP works. Every LLM call is traced in Langfuse with `run_id` and `requirement_id`.
 
-**Rejected alternatives:** single-shot RAG with a 1–10 score, the old prototype (misses evidence spread across manuals; a score is not actionable) · planner as an agent (a call + editable checklist is simpler) · sync AI service, no queue (runs take minutes; no retry) · retrieval as its own service (no separate scaling need).
+**Models.** The chat LLM is configurable (default `claude-opus-5-5`; optional model comparison after the MVP). Langfuse traces every LLM call with `run_id` and `requirement_id`.
+
+**Rejected alternatives:** single-shot RAG with a 1–10 score, the old prototype (misses evidence spread across manuals; a score isn't actionable) · agentic planner (call + editable checklist is simpler) · sync AI, no queue (runs take minutes; no retry) · retrieval service (no separate scaling need).
 
 ## 6. Requirements
 
@@ -122,7 +124,16 @@ code: verify quotes → derive status → POST finding
 
 ## 7. Data model
 
-Arrows are foreign keys: CHUNK→DOCUMENT, RUN_ITEM→RUN and REQUIREMENT, FINDING→RUN_ITEM (1:1), EVIDENCE→FINDING and CHUNK, REVIEW_EVENT→FINDING.
+```mermaid
+erDiagram
+  DOCUMENT ||--o{ CHUNK : contains
+  RUN ||--o{ RUN_ITEM : selects
+  REQUIREMENT ||--o{ RUN_ITEM : assessed_in
+  RUN_ITEM ||--o| FINDING : produces
+  FINDING ||--o{ EVIDENCE : cites
+  CHUNK ||--o{ EVIDENCE : quoted_in
+  FINDING ||--o{ REVIEW_EVENT : logs
+```
 
 | Entity | Key fields |
 |---|---|
