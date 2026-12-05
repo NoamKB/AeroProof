@@ -48,7 +48,7 @@ flowchart LR
   API --> DB[(PostgreSQL + pgvector)]
   API --> S3[(S3 documents)]
   API -->|enqueue| Q[SQS jobs] --> W[ai-worker<br/>LangGraph]
-  Q -.3 failed receives.-> DLQ[SQS DLQ]
+  Q -.->|3 failed receives| DLQ[SQS DLQ]
   W -->|HTTP tools, service token| API
   W --> LLM[Claude API]
   API --> EMB[OpenAI embeddings]
@@ -66,7 +66,7 @@ The frontend calls only compliance-api, which stores data and queues jobs. ai-wo
 
 ## 5. AI pipeline: ingestion → planning → assessment
 
-Three stages, each an ai-worker job taken from the SQS queue. The LLM proposes; code verifies quotes and computes each status; a person approves the plan and reviews every finding (§3).
+Three stages, each an ai-worker job taken from the SQS queue. The LLM proposes; compliance-api verifies quotes and computes each status; a person approves the plan and reviews every finding (§3).
 
 **① Ingestion: make manuals searchable.** Parse PDF/DOCX → split on section numbering (e.g., `OM-A 8.1.2`), keeping section path and page per chunk → the API embeds the chunks (OpenAI `text-embedding-3-large`, 1536 dims) and indexes them for vector and keyword search.
 
@@ -79,13 +79,13 @@ decompose → obligations[]
 loop (max 3 rounds, ≤10 tool calls):
    pick uncovered obligations → search(query, HE/EN) | read_section(chunk_id)
    label each obligation: covered | contradicted | not_found (+ quotes, chunk_ids)
-finalize → rationale + suggested fix · code: verify quotes → derive status → POST finding
+finalize → rationale + suggested fix → POST finding · compliance-api: verify quotes → derive status → save
 ```
 
 **Guardrails: limits on what the AI can get wrong.**
 - **Fixed requirement library:** requirements are imported (FR-2) as fixed, identifiable records, not interpreted from regulation text. The AI selects, decomposes and assesses them but never defines them: less room to miss, invent or alter one; traceable and auditable, not deterministic. The library is data, not code; completeness depends on it and the approved checklist.
-- **Quote verification (code):** each quote must appear in its cited chunk after whitespace normalization. A quote that fails is dropped and its obligation becomes `not_found`.
-- **Status is computed by code, not the LLM:** any contradicted → Possibly non-compliant; all covered → Covered; none covered → No evidence found; otherwise Partial.
+- **Quote verification (compliance-api):** each quote must appear in its cited chunk after whitespace normalization. A quote that fails is dropped and its obligation becomes `not_found`.
+- **Status is computed by compliance-api, not the LLM:** any contradicted → Possibly non-compliant; all covered → Covered; none covered → No evidence found; otherwise Partial.
 
 **Models.** The chat LLM is configurable (default `claude-opus-5-5`; optional model comparison after the MVP). Langfuse traces every LLM call with `run_id` and `requirement_id`.
 
@@ -95,7 +95,7 @@ finalize → rationale + suggested fix · code: verify quotes → derive status 
 
 | ID | Functional requirement |
 |---|---|
-| FR-1 | Login (single reviewer role); every endpoint requires a JWT |
+| FR-1 | Login (single reviewer role). User endpoints require a JWT, `/internal/*` the service token; only login and `/health` are open |
 | FR-2 | Import requirements from XLSX/CSV (reference, topic, text; Hebrew or English) |
 | FR-3 | Upload manuals (PDF/DOCX ≤ 20 MB). Returns 202. Status `queued → processing → ready / failed` |
 | FR-4 | Create a run from a plain-language request. Planner proposes requirements with reasons; the user edits and approves |
@@ -117,8 +117,8 @@ finalize → rationale + suggested fix · code: verify quotes → derive status 
 
 | Situation | Behavior |
 |---|---|
-| LLM error or timeout in a job | SQS retry → DLQ after 3 receives; item `failed`, run completes with "n failed", item retryable from the UI |
-| Model output fails schema | One repair attempt, then item `failed: invalid_model_output` |
+| Job error or timeout (ingest, plan, assess) | SQS retries. On the 3rd receive the worker reports the failure to compliance-api, then the message goes to the DLQ (alarm). Ingest → document `failed`. Plan → empty checklist, the user picks by hand. Assess → item `failed`, run completes with "n failed", item retryable from the UI |
+| Model output fails schema | One repair attempt, then failed without retry, as above (`invalid_model_output`) |
 | PDF has no extractable text (scanned) | Document `failed: no_extractable_text` |
 | Same file uploaded twice | sha256 match → 409 with the existing document ID |
 
@@ -142,7 +142,7 @@ erDiagram
 | CHUNK | id, document_id, section_path, page, text, embedding `vector(1536)`, tsv |
 | RUN | id, request_text, status (`planning / plan_ready / running / completed`), created_by |
 | RUN_ITEM | id, run_id, requirement_id, included, planner_reason, job_status, attempts |
-| FINDING | id, run_item_id (unique), ai_status, obligations jsonb, rationale, suggested_fix, model, trace_id, review_status (`pending / accepted / changed / rejected`), final_status, note |
+| FINDING | id, run_item_id (unique), ai_status, obligations jsonb, rationale, suggested_fix, model, prompt_version, trace_id, review_status (`pending / accepted / changed / rejected`), final_status, note |
 | EVIDENCE / REVIEW_EVENT | finding_id, chunk_id, obligation_idx, quote / finding_id, actor, before, after, at |
 
 ## 8. Cloud architecture (AWS)

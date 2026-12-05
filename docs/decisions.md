@@ -35,11 +35,11 @@ Working record for `docs/spec.md`. **Agreed** = settled with the owner. **Propos
 | A2 | Assessment = the one real agent (LangGraph): split requirement into obligations → loop: search / read_section → per-obligation covered or not found → status + quotes | Agreed |
 | A3 | Loop bounded (≈3 search rounds); exhausted budget → "No evidence found" | Agreed |
 | A4 | Hybrid retrieval (pgvector + Postgres full-text), always across all manuals in the corpus | Agreed |
-| A5 | Every quote verified in code to exist in its cited chunk before a finding is saved | Agreed |
+| A5 | Every quote verified in code by compliance-api to exist in its cited chunk before a finding is saved | Agreed |
 | A6 | All LLM calls traced in Langfuse | Agreed (course requirement) |
 | A7 | Chat LLM: Claude Opus 5.5 (`claude-opus-5-5`) via the Anthropic API, using the owner's $100/month API credits. Model configurable (env setting); OpenAI chat is the fallback if credits run out. No self-hosted models. Optional, time-boxed model comparison only after the MVP works | Agreed |
 | A8 | Embeddings: OpenAI `text-embedding-3-large` at 1536 dimensions, chosen independently of the chat model; fixed for the project. **Why: Hebrew support.** One multilingual model puts Hebrew and English text in the same vector space, so a Hebrew requirement can find evidence in an English manual and the reverse. It also covers a gap in keyword search: Postgres full-text has no Hebrew stemmer, and Hebrew attaches prefixes ("and", "the", "in", "to", "from") to the word itself, so exact-word matching misses many relevant passages. Hebrew retrieval quality is an assumption until measured on the eval set (D3) | Agreed |
-| A9 | The LLM labels each obligation (covered / contradicted / not found); code derives the finding status deterministically (any contradicted → Possibly non-compliant; all covered → Covered; none covered → No evidence found; else Partial) | Proposed |
+| A9 | The LLM labels each obligation (covered / contradicted / not found); code in compliance-api derives the finding status deterministically (any contradicted → Possibly non-compliant; all covered → Covered; none covered → No evidence found; else Partial) | Proposed |
 | A10 | An unverifiable quote is dropped and its obligation becomes "not found"; the drop is logged in the trace | Proposed |
 | A11 | Structured regulatory requirement library: requirements are imported (S1) as predefined, individually identifiable records in PostgreSQL. The AI selects, decomposes and assesses them; it never defines them. Full rationale under [Rationale → A11](#a11--structured-regulatory-requirement-library). Clarifies existing design (S1, D4, A1, A2); no change to architecture or scope | Agreed (2026-12-04) |
 
