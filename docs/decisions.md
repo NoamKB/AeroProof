@@ -17,23 +17,23 @@ Working record for `docs/spec.md`. **Agreed** = settled with the owner. **Propos
 |---|---|---|
 | S1 | MVP: upload requirements (XLSX/CSV) · upload manuals (PDF/DOCX) → async ingestion · plan → approve → assess · matrix + finding detail with linked evidence · review · export · login | Agreed |
 | S2 | Below the cut line, in order: ① amendment drafting ② re-check after a manual revision (stale findings) ③ reviewer search screen | Agreed |
-| S3 | Out: MCP, multi-role/multi-tenant, OCR of scanned PDFs, editing manuals, tracking regulator updates | Agreed |
+| S3 | Out: MCP, multi-role/multi-tenant, OCR of scanned PDFs, editing manuals, regulatory change monitoring (future work; no second agent, see [Rationale → A2](#a2--deepen-the-assessment-agent-instead-of-adding-a-second-agent)) | Agreed (updated 2026-12-06) |
 | S4 | Build order: repo/CI/CD/AWS + eval datasets → data model, import, ingestion, hybrid search → assessment agent → planning, runs, matrix, review, export → frontend → failure paths, Langfuse, evals → cut-line features. If behind schedule inside the MVP, simplify: CloudWatch alarm → page refresh instead of live progress → CSV instead of XLSX → build images on EC2 instead of ECR. (Moved out of spec.md for the 4-page limit; belongs in the implementation plan) | Proposed |
 
 ## Data
 | # | Decision | Status |
 |---|---|---|
-| D1 | Real-world aviation documents may be used where authorized (educational purposes) for development and validation; not committed to the repo; company/source not identified | Agreed |
-| D2 | Evaluation uses synthetic or controlled datasets with predefined expected outcomes (ground truth): about 40 requirements across 4–5 topics; manuals with planted covered / partial / contradicted / missing cases | Agreed |
-| D3 | Separate eval datasets for planning (recall) and assessment (status accuracy, quote-verification rate). They form a repeatable baseline for every change to chunking, retrieval, prompts, agent logic and LLM selection | Agreed |
+| D1 | Real aviation manuals of an operator, authorized for educational purposes, are used for development, validation and the demo. Never committed to Git. Before the demo, a one-time data-preparation step (not a product feature) replaces the company name with a consistent fictional name and removes logos, identifying metadata and other prominent company identifiers, keeping the professional content, structure, section numbering and cross-references intact. This is a presentation choice, not a security requirement. Authorization for external AI and cloud processing is a separate question (see Open) | Agreed (updated 2026-12-06) |
+| D2 | Evaluation uses synthetic or controlled datasets with predefined expected outcomes (ground truth): about 40 requirements across 4–5 topics; manuals with planted covered / partial / contradicted / missing cases. Each obligation lists its expected manual sections (by section path); each case is tagged: single section, spread across manuals, cross-reference, condition or exception | Agreed (updated 2026-12-06) |
+| D3 | Separate eval datasets for planning (recall) and assessment. Assessment metrics: status accuracy, evidence completeness (expected sections cited by a verified quote), quote-verification rate, latency and cost per requirement. They form a repeatable baseline for every change to chunking, retrieval, prompts, agent logic and LLM selection | Agreed (updated 2026-12-06) |
 | D4 | System is data-agnostic: works with any regulation list and manuals, no code change | Agreed |
 
 ## AI
 | # | Decision | Status |
 |---|---|---|
 | A1 | Planning = one structured LLM call: request + requirement library → selected IDs + reason each; biased to inclusion; shows nearest excluded. Pre-fills an editable checklist; manual selection is the fallback | Agreed |
-| A2 | Assessment = the one real agent (LangGraph): split requirement into obligations → loop: search / read_section → per-obligation covered or not found → status + quotes | Agreed |
-| A3 | Loop bounded (≈3 search rounds); exhausted budget → "No evidence found" | Agreed |
+| A2 | Assessment = the one real agent (LangGraph). It decomposes the requirement into obligations, then chooses each next action from its state (labels, quotes, queries tried): `search`, `read_section`, `follow_reference` or finish. It labels each obligation covered / contradicted / not found with quotes. Deepened instead of adding a second agent: [Rationale → A2](#a2--deepen-the-assessment-agent-instead-of-adding-a-second-agent) | Agreed (updated 2026-12-06) |
+| A3 | Loop bounded by a tool-call cap (10 per requirement); obligations unlabeled at the cap → not found. No extra code rules for search strategy or contradiction checks at this stage: the prompt guides them, and they are refined from problems seen in Langfuse traces | Agreed (updated 2026-12-06) |
 | A4 | Hybrid retrieval (pgvector + Postgres full-text), always across all manuals in the corpus | Agreed |
 | A5 | Every quote verified in code by compliance-api to exist in its cited chunk before a finding is saved | Agreed |
 | A6 | All LLM calls traced in Langfuse | Agreed (course requirement) |
@@ -42,6 +42,9 @@ Working record for `docs/spec.md`. **Agreed** = settled with the owner. **Propos
 | A9 | The LLM labels each obligation (covered / contradicted / not found); code in compliance-api derives the finding status deterministically (any contradicted → Possibly non-compliant; all covered → Covered; none covered → No evidence found; else Partial) | Proposed |
 | A10 | An unverifiable quote is dropped and its obligation becomes "not found"; the drop is logged in the trace | Proposed |
 | A11 | Structured regulatory requirement library: requirements are imported (S1) as predefined, individually identifiable records in PostgreSQL. The AI selects, decomposes and assesses them; it never defines them. Full rationale under [Rationale → A11](#a11--structured-regulatory-requirement-library). Clarifies existing design (S1, D4, A1, A2); no change to architecture or scope | Agreed (2026-12-04) |
+| A12 | `follow_reference(ref)`: resolves an explicit reference (`see 8.3.2`, `OM-B 2.1`) to a section in the same or another manual by document type and section path; unresolved → not found, and the agent may search instead. Endpoint `GET /internal/sections/resolve` in the retrieval module (R2) | Agreed (2026-12-06) |
+| A13 | Simple RAG baseline as an evaluation mechanism only, not a product feature: one search with the requirement text + one LLM call, same model, retrieval, output schema, quote verification and status derivation as the agent. One eval script runs three configurations on the same dataset: baseline, agent + prompt V1, agent + prompt V2. Results in Langfuse (datasets, scores, traces) and recorded in the repo | Agreed (2026-12-06) |
+| A14 | Prompts are versioned files in Git; the version is stored on each finding (`prompt_version`) and in the Langfuse trace. V1 is a sensible first prompt; V2 is written from weaknesses seen in V1 executions, not decided in advance. Model, tools, dataset, retrieval and tool budget stay fixed between them | Agreed (2026-12-06) |
 
 ## Architecture
 | # | Decision | Status |
@@ -59,6 +62,13 @@ Working record for `docs/spec.md`. **Agreed** = settled with the owner. **Propos
 
 ## Rationale
 
+### A2 — Deepen the assessment agent instead of adding a second agent
+**Decision (2026-12-06).** Strengthen the existing assessment agent (`follow_reference`, state with accumulated evidence and queries tried, dynamic choice of next action). No second agent for regulatory change monitoring.
+
+**Why.** Most steps of the proposed monitoring agent are deterministic: scheduled fetch, version diff, SQL joins from changed requirements to findings and evidence. The only new AI judgment would be classifying a change as substantive or editorial. It would also require reading regulation text to derive requirements, which A11 rejects. Deepening the existing agent improves the decisions that affect assessment quality, and the effect can be measured with the eval set (A13).
+
+**Future work.** Regulatory change monitoring, and re-checking findings after a manual or requirement revision (S2 ②).
+
 ### A11 — Structured regulatory requirement library
 **Decision.** Regulatory requirements are imported as predefined, individually identifiable records in PostgreSQL (the REQUIREMENT table, filled from XLSX/CSV). The system does not retrieve and interpret regulatory documents at run time to work out what the requirements are.
 
@@ -72,5 +82,10 @@ Working record for `docs/spec.md`. **Agreed** = settled with the owner. **Propos
 
 **Alternative not chosen.** Retrieving and interpreting regulatory documents dynamically at run time would let the AI decide what each requirement says. That would undermine the controlled baseline and make a finding harder to trace back to a stable requirement.
 
+## Process
+| # | Decision | Status |
+|---|---|---|
+| W1 | The owner implements the core components hands-on, with Claude as mentor: API design and service communication, parsing and chunking, embeddings and hybrid retrieval (vector search, RRF), the LangGraph agent, prompts and evaluation, deterministic validation and business logic, AWS and CI/CD. Routine CRUD, boilerplate, frontend and repetitive code are delegated. Work proceeds milestone by milestone | Agreed (2026-12-06) |
+
 ## Open
-- Which components the owner implements personally (planning phase, not spec)
+- Does the authorization for real manuals cover sending their text to OpenAI, Anthropic and Langfuse Cloud and storing it on AWS?

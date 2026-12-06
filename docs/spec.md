@@ -8,14 +8,14 @@ Air operators keep long manuals (OM-A…D, training, QA) that must satisfy aviat
 
 ## 2. Solution and scope
 
-The user describes what to check in plain language. An AI planning step proposes the relevant requirements, and the user edits and approves the list. An **assessment agent** then splits each requirement into obligations, searches all manuals for evidence, and returns a status with verified quotes and a suggested fix. The user reviews every finding and exports the matrix.
+The user describes what to check in plain language. An AI planning step proposes the relevant requirements, and the user edits and approves the list. An **assessment agent** then splits each requirement into obligations, searches all manuals for evidence, follows references between sections and manuals, and returns a status with verified quotes and a suggested fix. The user reviews every finding and exports the matrix.
 
 | In scope (MVP) | Out of scope |
 |---|---|
 | Requirement import (XLSX/CSV), manual upload (PDF/DOCX, text-based), async ingestion | OCR of scanned PDFs, editing manuals |
 | AI plan → editable checklist → approval | Autonomous compliance decisions |
 | Agentic assessment, 4 statuses, verified quotes | Multiple roles or organizations, MCP |
-| Matrix, evidence view, review (accept / change / reject), XLSX export | Tracking regulator updates |
+| Matrix, evidence view, review (accept / change / reject), XLSX export | Regulatory change monitoring (future work) |
 | Hebrew + English, RTL UI, login | |
 | **Below the cut line, in order:** ① amendment drafting for gaps ② re-check of findings after a manual revision ③ reviewer search screen | |
 
@@ -35,7 +35,7 @@ sequenceDiagram
   API->>Q: plan job → W returns proposed requirements + reasons
   U->>API: Edit checklist, approve
   API->>Q: one assess job per requirement
-  W->>API: search / read_section (loop) → finding
+  W->>API: search / read_section / follow_reference (loop) → finding
   U->>API: Matrix → finding → evidence → accept / change / reject → export XLSX
 ```
 The user works only with compliance-api through the UI. Every slow step (ingestion, planning, assessment) goes through the SQS queue to ai-worker, so the user is never kept waiting on an LLM. The worker reports results back to compliance-api, and the UI shows progress as they arrive. The two human checkpoints are approving the plan and reviewing each finding.
@@ -62,7 +62,7 @@ The frontend calls only compliance-api, which stores data and queues jobs. ai-wo
 | compliance-api | Auth, requirements, documents, runs, findings, review, export. **Retrieval module** (hybrid search, the only component that calls the embedding model) | DB, S3 bucket, SQS producer |
 | ai-worker | Stateless SQS consumer: document parsing and chunking, planning call, assessment agent | nothing; reads and writes only through compliance-api |
 
-**AI proposes, the API decides.** The worker has no DB or S3 credentials (files come via presigned URLs). Its endpoints: `POST /internal/search`, `GET /internal/chunks/{id}/section`, `PUT /internal/runs/{id}/plan`, `POST /internal/run-items/{id}/finding`.
+**AI proposes, the API decides.** The worker has no DB or S3 credentials (files come via presigned URLs). Its endpoints: `POST /internal/search`, `GET /internal/chunks/{id}/section`, `GET /internal/sections/resolve?ref=&from=`, `PUT /internal/runs/{id}/plan`, `POST /internal/run-items/{id}/finding`.
 
 ## 5. AI pipeline: ingestion → planning → assessment
 
@@ -72,13 +72,19 @@ Three stages, each an ai-worker job taken from the SQS queue. The LLM proposes; 
 
 **② Planning: what to check (one LLM call, not an agent).** Input: the request + the requirement library (~40 items). Output: `[{requirement_id, include, reason}]`, biased toward inclusion, plus nearest excluded items. It pre-fills the checklist the user edits and approves (or picks by hand).
 
-**③ Assessment: is each requirement met? (LangGraph agent, Agentic RAG, one job each).** The agent splits the requirement into **obligations**, the separate duties it contains (e.g., "hold a 30-min fuel reserve" and "record it"), and searches all manuals for each with hybrid search (pgvector + Postgres full-text, `simple` config, no Hebrew stemmer, merged by Reciprocal Rank Fusion):
+**③ Assessment: is each requirement met? (LangGraph agent, Agentic RAG, one job each).** The agent splits the requirement into **obligations**, the separate duties it contains (e.g., "hold a 30-min fuel reserve" and "record it"). It then chooses each next step from what it has found so far. Its state holds every obligation's label, quotes and the queries already tried. Three tools:
+
+| Tool | Returns | Used to |
+|---|---|---|
+| `search(query)` | Top chunks from hybrid search over all manuals (pgvector + Postgres full-text, `simple` config, no Hebrew stemmer, merged by Reciprocal Rank Fusion) | Find evidence, in Hebrew or English |
+| `read_section(chunk_id)` | The full section around a chunk | Check conditions and exceptions before labeling a contradiction |
+| `follow_reference(ref)` | The section an explicit reference points to (`see 8.3.2`, `OM-B 2.1`), in the same or another manual, or not found | Follow cross-references instead of guessing a search |
 
 ```
 decompose → obligations[]
-loop (max 3 rounds, ≤10 tool calls):
-   pick uncovered obligations → search(query, HE/EN) | read_section(chunk_id)
-   label each obligation: covered | contradicted | not_found (+ quotes, chunk_ids)
+loop (≤10 tool calls):
+   review state → next action: search | read_section | follow_reference | finish
+   label obligations: covered | contradicted | not_found (+ quotes, chunk_ids)
 finalize → rationale + suggested fix → POST finding · compliance-api: verify quotes → derive status → save
 ```
 
@@ -86,10 +92,11 @@ finalize → rationale + suggested fix → POST finding · compliance-api: verif
 - **Fixed requirement library:** requirements are imported (FR-2) as fixed, identifiable records, not interpreted from regulation text. The AI selects, decomposes and assesses them but never defines them: less room to miss, invent or alter one; traceable and auditable, not deterministic. The library is data, not code; completeness depends on it and the approved checklist.
 - **Quote verification (compliance-api):** each quote must appear in its cited chunk after whitespace normalization. A quote that fails is dropped and its obligation becomes `not_found`.
 - **Status is computed by compliance-api, not the LLM:** any contradicted → Possibly non-compliant; all covered → Covered; none covered → No evidence found; otherwise Partial.
+- **Bounded execution:** at most 10 tool calls per requirement; obligations still unlabeled at the limit become `not_found`. Search behavior is guided by the prompt, not by extra code rules; it is refined from what Langfuse traces show.
 
-**Models.** The chat LLM is configurable (default `claude-opus-5-5`; optional model comparison after the MVP). Langfuse traces every LLM call with `run_id` and `requirement_id`.
+**Models and prompts.** The chat LLM is configurable (default `claude-opus-5-5`; optional model comparison after the MVP). Prompts are versioned files in Git; the version is stored on each finding. Langfuse traces every LLM and tool call with `run_id`, `requirement_id` and `prompt_version`.
 
-**Rejected alternatives:** single-shot RAG with a 1–10 score, the old prototype (misses evidence spread across manuals; a score isn't actionable) · agentic planner (call + editable checklist is simpler) · sync AI, no queue (runs take minutes; no retry) · retrieval service (no separate scaling need).
+**Rejected alternatives:** the old prototype (single-shot RAG with a 1–10 score; a score isn't actionable). Single-shot RAG stays only as an evaluation baseline (§9), so choosing an agent is measured, not assumed · second agent for regulatory change monitoring (future work) · agentic planner (call + editable checklist is simpler) · sync AI, no queue (runs take minutes; no retry) · retrieval service (no separate scaling need).
 
 ## 6. Requirements
 
@@ -142,7 +149,7 @@ erDiagram
 | CHUNK | id, document_id, section_path, page, text, embedding `vector(1536)`, tsv |
 | RUN | id, request_text, status (`planning / plan_ready / running / completed`), created_by |
 | RUN_ITEM | id, run_id, requirement_id, included, planner_reason, job_status, attempts |
-| FINDING | id, run_item_id (unique), ai_status, obligations jsonb, rationale, suggested_fix, model, prompt_version, trace_id, review_status (`pending / accepted / changed / rejected`), final_status, note |
+| FINDING | id, run_item_id (unique), ai_status, obligations jsonb (labels, quotes, queries tried), rationale, suggested_fix, model, prompt_version, trace_id, review_status (`pending / accepted / changed / rejected`), final_status, note |
 | EVIDENCE / REVIEW_EVENT | finding_id, chunk_id, obligation_idx, quote / finding_id, actor, before, after, at |
 
 ## 8. Cloud architecture (AWS)
@@ -167,9 +174,9 @@ One EC2 instance runs the three containers. Its IAM role grants S3 and SQS acces
 
 | Level | What | How |
 |---|---|---|
-| Unit | Section-aware chunker (HE/EN), status derivation, quote verification, rank fusion, requirement import | pytest, table-driven |
+| Unit | Section-aware chunker (HE/EN), reference resolution, status derivation, quote verification, rank fusion, requirement import | pytest, table-driven |
 | API | Endpoints, auth, review transitions, structured errors, idempotent finding upsert | TestClient + Postgres container; S3/SQS via moto; fake embedding vectors |
-| Worker | Agent loop bound, not-found, contradiction and schema-repair paths | Scripted fake chat model, no network |
-| AI eval (manual, not a CI gate) | **Planning:** recall on ~10 requests. **Assessment:** status accuracy vs ground truth on ~15 requirements; quote-verification pass rate | Langfuse datasets; results recorded in the repo |
+| Worker | Agent loop bound, follow-reference, not-found, contradiction and schema-repair paths | Scripted fake chat model, no network |
+| AI eval (manual, not a CI gate) | **Planning:** recall on ~10 requests. **Assessment:** three configurations on the same dataset: ① Simple RAG baseline (one search + one LLM call; same model, retrieval, output schema and quote verification) ② agent + prompt V1 ③ agent + prompt V2, written from failures seen in V1 traces. Model, tools, retrieval and tool budget stay fixed. Metrics: status accuracy, evidence completeness (expected sections cited), quote-verification rate, latency and cost per requirement | One eval script; Langfuse datasets, scores and traces; results recorded in the repo |
 
-**Data.** *Development and validation:* real-world aviation manuals and regulations, used where authorized for educational purposes. They are not committed to the repository and their source is not identified. *Evaluation:* synthetic or controlled datasets with predefined expected outcomes (ground truth): about 40 requirements across 5 topics, and manuals with planted covered, partial, contradicted and missing cases. Expected outcomes are fixed when a dataset is written and checked by the owner, never taken from system output. The eval sets are a **repeatable baseline**: every change to chunking, retrieval, prompts, agent logic or the LLM is measured against them before it is kept.
+**Data.** *Development, validation and demo:* real aviation manuals of an operator and regulations, authorized for educational purposes. Not committed to the repository; before the demo, company identifiers are replaced by a fictional name, keeping content, structure and section numbering. *Evaluation:* synthetic or controlled datasets with predefined expected outcomes (ground truth): about 40 requirements across 5 topics, and manuals with planted covered, partial, contradicted and missing cases. Each obligation lists its expected manual sections, and each case is tagged (single section, spread across manuals, cross-reference, condition or exception) so results can be read per type. Expected outcomes are fixed when a dataset is written and checked by the owner, never taken from system output. The eval sets are a **repeatable baseline**: every change to chunking, retrieval, prompts, agent logic or the LLM is measured against them before it is kept.
