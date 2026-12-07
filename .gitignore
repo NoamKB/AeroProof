@@ -7,3 +7,12 @@ data/
 # Claude Code: personal/session files (shared .claude/settings.json and skills stay tracked)
 .claude/handoffs/
 .claude/settings.local.json
+
+# Secrets: real values live only in .env (template: .env.example)
+.env
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/

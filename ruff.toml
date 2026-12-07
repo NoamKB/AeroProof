@@ -1,0 +1,10 @@
+# Shared lint config for both Python services
+target-version = "py312"
+line-length = 100
+
+[lint]
+# E/F: pycodestyle + pyflakes (real errors), I: import order, B: likely bugs
+select = ["E", "F", "I", "B"]
+
+[lint.isort]
+known-first-party = ["app", "worker"]
