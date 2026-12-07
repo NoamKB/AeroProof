@@ -16,16 +16,19 @@ APP_DIR=/opt/aeroproof
 PARAMETER=/aeroproof/prod/env
 HEALTH_TIMEOUT_SECONDS=90
 SMOKE_TIMEOUT_SECONDS=60
+LOCK_WAIT_SECONDS=300
 
 log() { echo "[deploy] $*"; }
 
 # Read one KEY=value from .env without sourcing it (sourcing would execute its content)
 env_value() { sed -n "s/^$1=//p" "$APP_DIR/.env"; }
 
-# Wait until a /health URL answers with this commit's version
+# Wait until a /health URL answers with this commit's version.
+# A deadline on bash's SECONDS counter, so the time spent in curl counts too.
 wait_for_version() {
   local name="$1" url="$2" body=""
-  for _ in $(seq "$HEALTH_TIMEOUT_SECONDS"); do
+  local deadline=$((SECONDS + HEALTH_TIMEOUT_SECONDS))
+  while ((SECONDS < deadline)); do
     body=$(curl -fsS --max-time 2 "$url" 2>/dev/null || true)
     if [[ "$body" == *"\"version\":\"$SHA\""* ]]; then
       log "$name healthy: $body"
@@ -46,6 +49,11 @@ on_error() {
 
 ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 REGISTRY="${ACCOUNT_ID}.dkr.ecr.${REGION}.amazonaws.com"
+
+# One deploy at a time on this host, even if a cancelled workflow left its SSM command running.
+# The lock is released when this script exits, however it exits.
+exec 9> /run/aeroproof-deploy.lock
+flock -w "$LOCK_WAIT_SECONDS" 9 || { log "another deploy still running after ${LOCK_WAIT_SECONDS}s"; exit 1; }
 
 mkdir -p "$APP_DIR"
 cd "$APP_DIR"
@@ -91,7 +99,8 @@ smoke_processed() {
   docker compose logs ai-worker 2>/dev/null \
     | grep "ping job processed job_id=${SMOKE_JOB_ID}$" > /dev/null
 }
-for _ in $(seq "$SMOKE_TIMEOUT_SECONDS"); do
+smoke_deadline=$((SECONDS + SMOKE_TIMEOUT_SECONDS))
+while ((SECONDS < smoke_deadline)); do
   smoke_processed && break
   sleep 1
 done
