@@ -1,0 +1,106 @@
+# AeroProof — Implementation Plan
+
+**Goal:** a deployed, working AeroProof that runs one realistic end-to-end compliance scenario and shows measured Agentic RAG value.
+**Spec:** `docs/spec.md` · **Decisions:** `docs/decisions.md` · **Due:** 2026-12-12 (staff review 2026-12-15)
+
+This is a living plan. Milestones are fixed; the detailed tasks of each milestone are written when it starts, using what the previous milestone taught us.
+
+## How we work (every milestone)
+1. **Branch** from `main` (`feat/<milestone>`); the owner runs git.
+2. **Brief:** the concepts to understand + the interfaces to agree on (names, signatures, data shapes). Short.
+3. **Build:** the owner writes the parts marked *Owner*; Claude mentors (hints, review, no full solutions). Claude writes the parts marked *Delegated* against the agreed interfaces.
+4. **Verify:** the acceptance criteria below, with real command output.
+5. **PR → CI green → merge → CD.** If the design changed, update `spec.md` in the same PR.
+
+## Global constraints (from the spec)
+- Python + FastAPI (3.12 proposed; not fixed by the spec); PostgreSQL + pgvector; `text-embedding-3-large` at 1536 dims; chat model from env (default `claude-opus-5-5`).
+- ai-worker has no DB or AWS data credentials; it uses compliance-api over HTTP with a service token, and files via presigned S3 URLs.
+- Every non-2xx response: `{error: {code, message, request_id}}`.
+- Status derivation and quote verification live in compliance-api, never in the LLM.
+- Agent tools: `search`, `read_section`, `follow_reference`; at most 10 tool calls per requirement.
+- Every LLM and tool call traced in Langfuse with `run_id`, `requirement_id`, `prompt_version`.
+- Real manuals never in Git (`data/` is git-ignored). No AI attribution in commits or PRs. No work on `main`.
+
+## Repository layout (target)
+```
+compliance-api/   app/{auth,requirements,documents,runs,findings,review,export,retrieval,internal}/ · alembic/ · tests/
+ai-worker/        worker/{consumer.py, api_client.py, ingest/, planning/, agent/{state,nodes,tools,graph}.py} · prompts/ · tests/
+frontend/         Next.js app
+evals/            datasets/ · run_eval.py · baseline.py · metrics.py · results/
+infra/            AWS setup scripts + README (CLI, no Terraform)
+.github/workflows/ ci.yml · cd.yml          docker-compose.yml          data/ (git-ignored)
+```
+
+## Milestones
+
+### M0 — Before approval: access, data inspection, open questions
+- **Build:** give staff access to the repo; inspect a representative subset of real manuals **locally** (no external calls): file formats, section-numbering patterns (HE/EN), how references are written, headers/footers, tables, scanned pages. Notes stay in `data/` (git-ignored).
+- **Decide:** de-identification method (see Data below), the authorization answer, and Langfuse Cloud vs. self-hosted if Langfuse Cloud is not authorized.
+- **Owner:** all of it. Claude: inspection helpers on request.
+- **Done when:** staff can open PR #1; written list of numbering and reference patterns with examples; the authorization question answered or explicitly parked.
+
+### M1 — Walking skeleton and delivery pipeline
+- **Build:** repo layout, `docker-compose` (Postgres + pgvector, both services), `/health` on both services; CI (lint, tests); AWS: EC2 with IAM role, RDS, S3, SQS + DLQ (redrive after 3 receives), ECR; CD on merge (build → ECR → deploy → poll `/health`). GitHub → AWS via OIDC role (no long-lived keys).
+- **Understand:** IAM roles vs. access keys, SQS visibility timeout and redrive, how CD reaches EC2.
+- **Owner:** AWS resources and IAM policies, the GitHub Actions workflows. **Delegated:** service scaffolding, Dockerfiles, compose file.
+- **Done when:** a PR runs CI; merging deploys and `/health` answers on the public URL; the worker logs a test SQS message; a message that always fails ends up in the DLQ.
+
+### M2 — API contract, data model, service communication
+- **Build:** SQLAlchemy models + Alembic migrations for §7; JWT login and service-token auth (FR-1); error envelope; requirement import (FR-2); document upload with sha256 duplicate → 409 (FR-3); job enqueue; worker consumer with idempotent handling and failure reporting on the 3rd receive.
+- **Understand:** REST resource design, internal vs. public endpoints, idempotency under at-least-once delivery.
+- **Owner:** endpoint contract (incl. `/internal/*`), auth, worker consumer loop + failure path. **Delegated:** CRUD handlers, import parsing, migration boilerplate.
+- **Done when:** API tests (TestClient + Postgres container, moto for S3/SQS) cover auth, errors, 409, import; upload → job → worker fetches via presigned URL → document status reported.
+
+### M3 — Ingestion and hybrid retrieval
+- **Build:** PDF/DOCX parsing and section-aware chunking (worker); embedding + indexing, vector search, full-text search, RRF, `POST /internal/search`, section read, `GET /internal/sections/resolve` (retrieval module, API).
+- **Understand:** pgvector distance and HNSW index, `tsvector` with the `simple` config, RRF (`1/(k+rank)`, k = 60), why chunks keep `section_path`.
+- **Owner:** chunker, embedding calls and batching, both queries, RRF, reference resolution. **Delegated:** parser library wiring, index migrations.
+- **Done when:** table-driven unit tests for chunker (HE/EN), RRF and reference resolution; on the controlled corpus, a hand-written set of ~10 queries finds the expected section in the top 5. Real-manual check only once authorized.
+
+### M4 — Controlled evaluation dataset (can run alongside M3)
+- **Build:** synthetic manuals + requirement library (~40 requirements, 5 topics); ~15 assessment cases with expected status, expected section paths per obligation and a type tag; ~10 planning requests with expected requirements. Stored in `evals/datasets/`.
+- **Owner:** writes or approves every expected outcome (never taken from system output). **Delegated:** drafting synthetic manual text and the file schema/loader.
+- **Done when:** the dataset validates against its schema and ingests through M3's pipeline.
+
+### M5 — Assessment agent (built progressively)
+- **Build, in steps, each tested before the next:** ① state + `decompose` node (structured output) ② tools as HTTP calls to the API ③ agent node ↔ tool node loop with the conditional edge and the 10-call cap ④ `finalize` → `POST finding`; API side: quote verification + status derivation ⑤ Langfuse tracing, `prompts/assess_v1.md`.
+- **Understand:** LangGraph state reducers, nodes, conditional edges, tool calling, structured output and schema repair.
+- **Owner:** state, nodes, edges, cap, prompt V1, quote verification, status derivation. **Delegated:** API client, Pydantic plumbing, the scripted fake-model test fixture (reviewed together).
+- **Done when:** worker tests with the scripted fake model cover loop bound, follow-reference, not-found, contradiction, schema repair; unit tests cover verification and derivation; a real run on 3 eval cases shows the full tool sequence in Langfuse and saves findings with verified quotes.
+
+### M6 — Evaluation harness and prompt experiment
+- **Build:** `evals/run_eval.py` running three configurations on the same dataset (Simple RAG baseline: one search + one call, same model, schema and verification · agent + V1 · agent + V2); metrics (status accuracy + confusion matrix, evidence completeness, quote-verification rate, latency, cost); scores to Langfuse; `evals/results/` summary.
+- **Order:** run baseline + V1 → read V1 traces → write V2 for the failures actually seen → run V2.
+- **Owner:** baseline, metric definitions, trace analysis, V2. **Delegated:** script plumbing, report formatting.
+- **Done when:** a committed results table for all three configurations, read per case type, with links to the Langfuse dataset runs.
+
+### M7 — Product flow: planning, runs, review, export
+- **Build:** planning call (FR-4), run lifecycle and per-item jobs with progress (FR-5), matrix and finding detail endpoints (FR-6/7), review with audit log (FR-8), XLSX export (FR-9), item retry.
+- **Owner:** planner prompt, run state transitions, review rules. **Delegated:** list/detail endpoints, export.
+- **Done when:** API tests for state transitions, review log and idempotent finding upsert; planning recall measured on the planning dataset.
+
+### M8 — Frontend
+- **Build:** login, documents, plan checklist, matrix, finding/evidence view, review, export; Hebrew RTL and mixed content.
+- **Owner:** reviews UX and the API integration. **Delegated:** implementation.
+- **Done when:** the full user flow works in the browser against the deployed system.
+
+### M9 — Hardening and demo readiness
+- **Build:** failure paths end-to-end (retries, failed items, DLQ alarm in CloudWatch), scripted demo smoke test in CD, de-identified real manuals loaded on the deployed system (if authorized), spec in sync.
+- **Owner:** failure-path verification, smoke test. **Delegated:** small fixes.
+- **Done when:** the smoke test passes after deploy; a forced failure reaches the DLQ and raises the alarm; the demo scenario runs on the deployed system.
+
+**Dependencies:** M0 → M1 → M2 → M3 → M5 → M6; M4 alongside M3 (needed by M5); M7 needs M5; M8 needs M7; M9 last. M6 runs as soon as M5 works, not at the end.
+**If behind:** page refresh instead of live progress → CSV instead of XLSX → one repetition per eval configuration. The deployed end-to-end flow and the baseline comparison are kept.
+
+## Real manuals
+- **M0:** inspect a subset locally; shape the chunker from real numbering and reference patterns.
+- **De-identify once, early:** a one-time local script (not a product feature) replaces the company name with one fictional name and removes logos, identifying metadata and prominent identifiers, keeping content, structure, numbering and cross-references. Only de-identified copies are used afterwards. The name mapping stays outside Git. DOCX is straightforward to edit; for PDFs, decide in M0 (editing PDF text is unreliable).
+- **M3:** small de-identified corpus for ingestion and retrieval checks; **M9:** larger corpus on the deployed system. Both depend on authorization for OpenAI, Anthropic, Langfuse and AWS processing.
+- The controlled eval dataset (M4) stays separate and is the only basis for measured results.
+
+## Review focus (likely to bite; each gets a test in its milestone)
+1. Hebrew extraction: reversed word order, Hebrew list markers (א/ב), mixed-direction lines breaking section detection → chunker tests with real-pattern samples (M3).
+2. Quote verification on Hebrew punctuation (gershayim `״` vs `"`, maqaf `־` vs `-`, nikud) failing correct quotes → normalization tests (M5).
+3. Long ingestion exceeding the SQS visibility timeout → duplicate processing; must stay idempotent (M2/M3).
+4. References to missing or ambiguous sections (`see 8.3` with several matches across manuals) → resolve returns not found or a defined choice, never an error (M3).
+5. Embedding batch limits on a large manual (thousands of chunks) → batching and partial-failure handling (M3).

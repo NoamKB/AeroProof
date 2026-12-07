@@ -1,4 +1,4 @@
-# AeroComply — Spec
+# AeroProof — Spec
 
 Checks an air operator's manuals against regulatory requirements and produces an evidence-linked compliance matrix. Decision support, not a regulator: every AI finding cites quoted manual text and is reviewed by a person.
 

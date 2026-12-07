@@ -1,0 +1,9 @@
+# Real aviation manuals and local data: never commit
+data/
+
+# macOS
+.DS_Store
+
+# Claude Code: personal/session files (shared .claude/settings.json and skills stay tracked)
+.claude/handoffs/
+.claude/settings.local.json
