@@ -38,6 +38,7 @@ infra/            AWS setup scripts + README (CLI, no Terraform)
 - **Decide:** de-identification method (see Data below), the authorization answer, and Langfuse Cloud vs. self-hosted if Langfuse Cloud is not authorized.
 - **Owner:** all of it. Claude: inspection helpers on request.
 - **Done when:** staff can open PR #1; written list of numbering and reference patterns with examples; the authorization question answered or explicitly parked.
+- **Outcome (2026-12-07):** repo public; findings in `data/m0/notes.md` (git-ignored); authorization answered (D1); decisions recorded in `decisions.md` (D1, D3, A4, A15, A16); spec updated (page nullable, real reference examples).
 
 ### M1 — Walking skeleton and delivery pipeline
 - **Build:** repo layout, `docker-compose` (Postgres + pgvector, both services), `/health` on both services; CI (lint, tests); AWS: EC2 with IAM role, RDS, S3, SQS + DLQ (redrive after 3 receives), ECR; CD on merge (build → ECR → deploy → poll `/health`). GitHub → AWS via OIDC role (no long-lived keys).
@@ -55,10 +56,10 @@ infra/            AWS setup scripts + README (CLI, no Terraform)
 - **Build:** PDF/DOCX parsing and section-aware chunking (worker); embedding + indexing, vector search, full-text search, RRF, `POST /internal/search`, section read, `GET /internal/sections/resolve` (retrieval module, API).
 - **Understand:** pgvector distance and HNSW index, `tsvector` with the `simple` config, RRF (`1/(k+rank)`, k = 60), why chunks keep `section_path`.
 - **Owner:** chunker, embedding calls and batching, both queries, RRF, reference resolution. **Delegated:** parser library wiring, index migrations.
-- **Done when:** table-driven unit tests for chunker (HE/EN), RRF and reference resolution; on the controlled corpus, a hand-written set of ~10 queries finds the expected section in the top 5. Real-manual check only once authorized.
+- **Done when:** table-driven unit tests for chunker (HE/EN), RRF and reference resolution; on the controlled corpus, a hand-written set of ~10 queries finds the expected section in the top 5; the full hierarchy path of real-manual sections (A15) matches what Word shows, and nested references (e.g. `8.3.n`) resolve.
 
 ### M4 — Controlled evaluation dataset (can run alongside M3)
-- **Build:** synthetic manuals + requirement library (~40 requirements, 5 topics); ~15 assessment cases with expected status, expected section paths per obligation and a type tag; ~10 planning requests with expected requirements. Stored in `evals/datasets/`.
+- **Build:** synthetic manuals + requirement library (~40 requirements, 5 topics); ~15 assessment cases with expected status, expected section paths per obligation and a type tag; ~10 planning requests over the expert-written IFR requirement library, each with manually defined expected requirements (recall first, then precision). Stored in `evals/datasets/`.
 - **Owner:** writes or approves every expected outcome (never taken from system output). **Delegated:** drafting synthetic manual text and the file schema/loader.
 - **Done when:** the dataset validates against its schema and ingests through M3's pipeline.
 
@@ -85,7 +86,7 @@ infra/            AWS setup scripts + README (CLI, no Terraform)
 - **Done when:** the full user flow works in the browser against the deployed system.
 
 ### M9 — Hardening and demo readiness
-- **Build:** failure paths end-to-end (retries, failed items, DLQ alarm in CloudWatch), scripted demo smoke test in CD, de-identified real manuals loaded on the deployed system (if authorized), spec in sync.
+- **Build:** failure paths end-to-end (retries, failed items, DLQ alarm in CloudWatch), scripted demo smoke test in CD, de-identified real manuals loaded on the deployed system, spec in sync.
 - **Owner:** failure-path verification, smoke test. **Delegated:** small fixes.
 - **Done when:** the smoke test passes after deploy; a forced failure reaches the DLQ and raises the alarm; the demo scenario runs on the deployed system.
 
@@ -94,8 +95,8 @@ infra/            AWS setup scripts + README (CLI, no Terraform)
 
 ## Real manuals
 - **M0:** inspect a subset locally; shape the chunker from real numbering and reference patterns.
-- **De-identify once, early:** a one-time local script (not a product feature) replaces the company name with one fictional name and removes logos, identifying metadata and prominent identifiers, keeping content, structure, numbering and cross-references. Only de-identified copies are used afterwards. The name mapping stays outside Git. DOCX is straightforward to edit; for PDFs, decide in M0 (editing PDF text is unreliable).
-- **M3:** small de-identified corpus for ingestion and retrieval checks; **M9:** larger corpus on the deployed system. Both depend on authorization for OpenAI, Anthropic, Langfuse and AWS processing.
+- **De-identify once (small data-preparation step, not a product feature):** in the DOCX files, replace the company name with one fictional name and remove people's names, emails, logos and identifying metadata. Nothing else changes: content, numbering and references stay as they are. The name mapping stays outside Git. The two PDFs are not in the initial corpus.
+- **M3:** small de-identified corpus for ingestion and retrieval checks; **M9:** larger corpus on the deployed system. External processing is authorized (D1).
 - The controlled eval dataset (M4) stays separate and is the only basis for measured results.
 
 ## Review focus (likely to bite; each gets a test in its milestone)

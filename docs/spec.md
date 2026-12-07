@@ -68,7 +68,7 @@ The frontend calls only compliance-api, which stores data and queues jobs. ai-wo
 
 Three stages, each an ai-worker job taken from the SQS queue. The LLM proposes; compliance-api verifies quotes and computes each status; a person approves the plan and reviews every finding (§3).
 
-**① Ingestion: make manuals searchable.** Parse PDF/DOCX → split on section numbering (e.g., `OM-A 8.1.2`), keeping section path and page per chunk → the API embeds the chunks (OpenAI `text-embedding-3-large`, 1536 dims) and indexes them for vector and keyword search.
+**① Ingestion: make manuals searchable.** Parse PDF/DOCX (rebuilding Word's automatic numbering, which is not in the paragraph text) → split by section structure, keeping the full section path (e.g., `OM-A 8.3.n`) and, for PDFs, the page per chunk → the API embeds the chunks (OpenAI `text-embedding-3-large`, 1536 dims) and indexes them for vector and keyword search.
 
 **② Planning: what to check (one LLM call, not an agent).** Input: the request + the requirement library (~40 items). Output: `[{requirement_id, include, reason}]`, biased toward inclusion, plus nearest excluded items. It pre-fills the checklist the user edits and approves (or picks by hand).
 
@@ -78,7 +78,7 @@ Three stages, each an ai-worker job taken from the SQS queue. The LLM proposes; 
 |---|---|---|
 | `search(query)` | Top chunks from hybrid search over all manuals (pgvector + Postgres full-text, `simple` config, no Hebrew stemmer, merged by Reciprocal Rank Fusion) | Find evidence, in Hebrew or English |
 | `read_section(chunk_id)` | The full section around a chunk | Check conditions and exceptions before labeling a contradiction |
-| `follow_reference(ref)` | The section an explicit reference points to (`see 8.3.2`, `OM-B 2.1`), in the same or another manual, or not found | Follow cross-references instead of guessing a search |
+| `follow_reference(ref)` | The section or nested item an explicit reference points to (`Part A 8.3.n`, `OM-B 2.1`), in the same or another manual, or not found | Follow cross-references instead of guessing a search |
 
 ```
 decompose → obligations[]
@@ -146,7 +146,7 @@ erDiagram
 |---|---|
 | REQUIREMENT | id, ref (e.g., chapter/section), topic, text, language |
 | DOCUMENT | id, title, doc_type (OM-A, OM-D, QA…), language, s3_key, sha256, status |
-| CHUNK | id, document_id, section_path, page, text, embedding `vector(1536)`, tsv |
+| CHUNK | id, document_id, section_path, page (PDF only; null for DOCX), text, embedding `vector(1536)`, tsv |
 | RUN | id, request_text, status (`planning / plan_ready / running / completed`), created_by |
 | RUN_ITEM | id, run_id, requirement_id, included, planner_reason, job_status, attempts |
 | FINDING | id, run_item_id (unique), ai_status, obligations jsonb (labels, quotes, queries tried), rationale, suggested_fix, model, prompt_version, trace_id, review_status (`pending / accepted / changed / rejected`), final_status, note |
@@ -179,4 +179,4 @@ One EC2 instance runs the three containers. Its IAM role grants S3 and SQS acces
 | Worker | Agent loop bound, follow-reference, not-found, contradiction and schema-repair paths | Scripted fake chat model, no network |
 | AI eval (manual, not a CI gate) | **Planning:** recall on ~10 requests. **Assessment:** three configurations on the same dataset: ① Simple RAG baseline (one search + one LLM call; same model, retrieval, output schema and quote verification) ② agent + prompt V1 ③ agent + prompt V2, written from failures seen in V1 traces. Model, tools, retrieval and tool budget stay fixed. Metrics: status accuracy, evidence completeness (expected sections cited), quote-verification rate, latency and cost per requirement | One eval script; Langfuse datasets, scores and traces; results recorded in the repo |
 
-**Data.** *Development, validation and demo:* real aviation manuals of an operator and regulations, authorized for educational purposes. Not committed to the repository; before the demo, company identifiers are replaced by a fictional name, keeping content, structure and section numbering. *Evaluation:* synthetic or controlled datasets with predefined expected outcomes (ground truth): about 40 requirements across 5 topics, and manuals with planted covered, partial, contradicted and missing cases. Each obligation lists its expected manual sections, and each case is tagged (single section, spread across manuals, cross-reference, condition or exception) so results can be read per type. Expected outcomes are fixed when a dataset is written and checked by the owner, never taken from system output. The eval sets are a **repeatable baseline**: every change to chunking, retrieval, prompts, agent logic or the LLM is measured against them before it is kept.
+**Data.** *Development, validation and demo:* real aviation manuals of an operator and regulations, authorized for educational purposes, including processing by OpenAI, Anthropic, Langfuse Cloud and AWS. Not committed to the repository; before the demo, the company name is replaced by a fictional name and people's names, emails and logos are removed, keeping content, structure, numbering and references unchanged. *Evaluation:* synthetic or controlled datasets with predefined expected outcomes (ground truth): about 40 requirements across 5 topics, and manuals with planted covered, partial, contradicted and missing cases. Each obligation lists its expected manual sections, and each case is tagged (single section, spread across manuals, cross-reference, condition or exception) so results can be read per type. Expected outcomes are fixed when a dataset is written and checked by the owner, never taken from system output. The eval sets are a **repeatable baseline**: every change to chunking, retrieval, prompts, agent logic or the LLM is measured against them before it is kept.
