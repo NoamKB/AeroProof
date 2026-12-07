@@ -1,0 +1,27 @@
+[project]
+name = "compliance-api"
+version = "0.1.0"
+description = "AeroProof compliance-api: data, business logic, retrieval and review."
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi~=0.165",
+    "psycopg[binary]~=3.3",
+    "pydantic-settings~=2.16",
+    "sqlalchemy~=2.1",
+    "uvicorn[standard]~=0.55",
+]
+
+# An application, not a library: uv installs the dependencies only, not the project itself.
+[tool.uv]
+package = false
+
+[dependency-groups]
+dev = [
+    "httpx2~=2.18",  # FastAPI's TestClient
+    "pytest~=9.2",
+    "ruff~=0.17",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

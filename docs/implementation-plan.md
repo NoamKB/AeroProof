@@ -13,13 +13,15 @@ This is a living plan. Milestones are fixed; the detailed tasks of each mileston
 5. **PR → CI green → merge → CD.** If the design changed, update `spec.md` in the same PR.
 
 ## Global constraints (from the spec)
-- Python + FastAPI (3.12 proposed; not fixed by the spec); PostgreSQL + pgvector; `text-embedding-3-large` at 1536 dims; chat model from env (default `claude-opus-5-5`).
+- Python + FastAPI (3.12); PostgreSQL + pgvector; `text-embedding-3-large` at 1536 dims; chat model from env (default `claude-opus-5-5`).
 - ai-worker has no DB or AWS data credentials; it uses compliance-api over HTTP with a service token, and files via presigned S3 URLs.
 - Every non-2xx response: `{error: {code, message, request_id}}`.
 - Status derivation and quote verification live in compliance-api, never in the LLM.
 - Agent tools: `search`, `read_section`, `follow_reference`; at most 10 tool calls per requirement.
 - Every LLM and tool call traced in Langfuse with `run_id`, `requirement_id`, `prompt_version`.
 - Real manuals never in Git (`data/` is git-ignored). No AI attribution in commits or PRs. No work on `main`.
+- Python tooling: uv per service (`pyproject.toml` + committed `uv.lock`, dev dependency group, `uv sync --locked` in CI and Docker).
+- AWS: shared course account, region `eu-north-1`; every resource tagged `Project=aeroproof`, `Owner=noam` and recorded in `infra/README.md`.
 
 ## Repository layout (target)
 ```
@@ -28,7 +30,7 @@ ai-worker/        worker/{consumer.py, api_client.py, ingest/, planning/, agent/
 frontend/         Next.js app
 evals/            datasets/ · run_eval.py · baseline.py · metrics.py · results/
 infra/            AWS setup scripts + README (CLI, no Terraform)
-.github/workflows/ ci.yml · cd.yml          docker-compose.yml          data/ (git-ignored)
+.github/workflows/ ci.yaml · cd.yaml          docker-compose.yml          data/ (git-ignored)
 ```
 
 ## Milestones
@@ -47,7 +49,7 @@ infra/            AWS setup scripts + README (CLI, no Terraform)
 - **Done when:** a PR runs CI; merging deploys and `/health` answers on the public URL; the worker logs a test SQS message; a message that always fails ends up in the DLQ.
 
 ### M2 — API contract, data model, service communication
-- **Build:** SQLAlchemy models + Alembic migrations for §7; JWT login and service-token auth (FR-1); error envelope; requirement import (FR-2); document upload with sha256 duplicate → 409 (FR-3); job enqueue; worker consumer with idempotent handling and failure reporting on the 3rd receive.
+- **Build:** SQLAlchemy models + Alembic migrations for §7 (the first one creates the `vector` extension, decisions R6); JWT login and service-token auth (FR-1); error envelope; requirement import (FR-2); document upload with sha256 duplicate → 409 (FR-3); job enqueue; worker consumer with idempotent handling and failure reporting on the 3rd receive.
 - **Understand:** REST resource design, internal vs. public endpoints, idempotency under at-least-once delivery.
 - **Owner:** endpoint contract (incl. `/internal/*`), auth, worker consumer loop + failure path. **Delegated:** CRUD handlers, import parsing, migration boilerplate.
 - **Done when:** API tests (TestClient + Postgres container, moto for S3/SQS) cover auth, errors, 409, import; upload → job → worker fetches via presigned URL → document status reported.
@@ -86,7 +88,7 @@ infra/            AWS setup scripts + README (CLI, no Terraform)
 - **Done when:** the full user flow works in the browser against the deployed system.
 
 ### M9 — Hardening and demo readiness
-- **Build:** failure paths end-to-end (retries, failed items, DLQ alarm in CloudWatch), scripted demo smoke test in CD, de-identified real manuals loaded on the deployed system, spec in sync.
+- **Build:** failure paths end-to-end (retries, failed items, DLQ alarm in CloudWatch), scripted demo smoke test in CD, real manuals loaded on the deployed system (after HTTPS, decisions Open), spec in sync.
 - **Owner:** failure-path verification, smoke test. **Delegated:** small fixes.
 - **Done when:** the smoke test passes after deploy; a forced failure reaches the DLQ and raises the alarm; the demo scenario runs on the deployed system.
 
@@ -95,8 +97,8 @@ infra/            AWS setup scripts + README (CLI, no Terraform)
 
 ## Real manuals
 - **M0:** inspect a subset locally; shape the chunker from real numbering and reference patterns.
-- **De-identify once (small data-preparation step, not a product feature):** in the DOCX files, replace the company name with one fictional name and remove people's names, emails, logos and identifying metadata. Nothing else changes: content, numbering and references stay as they are. The name mapping stays outside Git. The two PDFs are not in the initial corpus.
-- **M3:** small de-identified corpus for ingestion and retrieval checks; **M9:** larger corpus on the deployed system. External processing is authorized (D1).
+- **No de-identification (decisions D1, 2026-12-07):** the demo uses the original manuals. Never in Git: the operator's name, logo or verbatim manual text (test fixtures, eval results, quotes in docs). The two PDFs are not in the initial corpus.
+- **M3:** small corpus for ingestion and retrieval checks; **M9:** larger corpus on the deployed system. External processing is authorized (D1).
 - The controlled eval dataset (M4) stays separate and is the only basis for measured results.
 
 ## Review focus (likely to bite; each gets a test in its milestone)

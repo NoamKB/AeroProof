@@ -1,0 +1,64 @@
+# Local development only. Adds what AWS provides in production:
+#   db   → PostgreSQL + pgvector  (production: RDS)
+#   moto → fake S3 + SQS          (production: real S3 + SQS; same library as the tests)
+# All passwords and keys here are fake, local-only values, not secrets.
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: aeroproof
+      POSTGRES_PASSWORD: aeroproof
+      POSTGRES_DB: aeroproof
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aeroproof"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  moto:
+    image: motoserver/moto:5.2.7
+    ports:
+      - "127.0.0.1:5050:5000"  # host port 5050: macOS uses 5000 for AirPlay
+
+  # One-shot: creates the queue, the DLQ and the bucket in moto (like infra does in AWS), then exits
+  aws-init:
+    image: ${IMAGE_REGISTRY:-aeroproof}/ai-worker:${IMAGE_TAG:-local}  # reuses its boto3
+    command: ["python", "/scripts/init_local_aws.py"]
+    volumes:
+      - ./infra/local:/scripts:ro
+    environment: &fake-aws
+      AWS_ENDPOINT_URL: http://moto:5000  # boto3 sends every AWS call to moto instead of AWS
+      AWS_ACCESS_KEY_ID: testing
+      AWS_SECRET_ACCESS_KEY: testing
+      AWS_REGION: eu-north-1
+      SQS_QUEUE_URL: http://moto:5000/123456789012/aeroproof-jobs
+      S3_BUCKET: aeroproof-documents-local
+    depends_on:
+      - moto
+
+  compliance-api:
+    build:
+      context: ./compliance-api
+    environment:
+      <<: *fake-aws
+      DATABASE_URL: postgresql+psycopg://aeroproof:aeroproof@db:5432/aeroproof
+    depends_on:
+      db:
+        condition: service_healthy
+      aws-init:
+        condition: service_completed_successfully
+
+  ai-worker:
+    build:
+      context: ./ai-worker
+    environment:
+      <<: *fake-aws
+    depends_on:
+      aws-init:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:

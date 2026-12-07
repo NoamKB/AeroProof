@@ -1,0 +1,29 @@
+# The two services, as they run in production (EC2).
+# Production: images come from ECR, settings from .env next to this file (never in Git).
+# Local:      docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
+#             (the local file builds the images and adds Postgres + a fake AWS)
+
+services:
+  compliance-api:
+    image: ${IMAGE_REGISTRY:-aeroproof}/compliance-api:${IMAGE_TAG:-local}
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "${API_PORT:-8000}:8000"  # public; production sets API_PORT=80 until the frontend (M8)
+    restart: unless-stopped
+
+  ai-worker:
+    image: ${IMAGE_REGISTRY:-aeroproof}/ai-worker:${IMAGE_TAG:-local}
+    # No env_file: .env holds DATABASE_URL, and the worker must not get DB credentials (spec §4).
+    # Only the variables listed here reach the container; compose fills ${...} from .env.
+    # GIT_SHA is not listed: it is baked into the image at build time.
+    environment:
+      API_BASE_URL: http://compliance-api:8000  # the service name is its hostname inside compose
+      AWS_REGION: ${AWS_REGION:-}
+      SQS_QUEUE_URL: ${SQS_QUEUE_URL:-}
+    ports:
+      - "127.0.0.1:8001:8001"  # /health for the deploy check only; not reachable from outside
+    # docker stop: the consumer finishes its current long poll (up to 20 s) before exiting
+    stop_grace_period: 30s
+    restart: unless-stopped
