@@ -15,11 +15,13 @@ services:
 
   ai-worker:
     image: ${IMAGE_REGISTRY:-aeroproof}/ai-worker:${IMAGE_TAG:-local}
-    env_file:
-      - path: .env
-        required: false
+    # No env_file: .env holds DATABASE_URL, and the worker must not get DB credentials (spec §4).
+    # Only the variables listed here reach the container; compose fills ${...} from .env.
+    # GIT_SHA is not listed: it is baked into the image at build time.
     environment:
       API_BASE_URL: http://compliance-api:8000  # the service name is its hostname inside compose
+      AWS_REGION: ${AWS_REGION:-}
+      SQS_QUEUE_URL: ${SQS_QUEUE_URL:-}
     ports:
       - "127.0.0.1:8001:8001"  # /health for the deploy check only; not reachable from outside
     # docker stop: the consumer finishes its current long poll (up to 20 s) before exiting

@@ -62,7 +62,7 @@ The frontend calls only compliance-api, which stores data and queues jobs. ai-wo
 | compliance-api | Auth, requirements, documents, runs, findings, review, export. **Retrieval module** (hybrid search, the only component that calls the embedding model) | DB, S3 bucket, SQS producer |
 | ai-worker | Stateless SQS consumer: document parsing and chunking, planning call, assessment agent | nothing; reads and writes only through compliance-api |
 
-**AI proposes, the API decides.** The worker has no DB or S3 credentials (files come via presigned URLs). Its endpoints: `POST /internal/search`, `GET /internal/chunks/{id}/section`, `GET /internal/sections/resolve?ref=&from=`, `PUT /internal/runs/{id}/plan`, `POST /internal/run-items/{id}/finding`.
+**AI proposes, the API decides.** The worker has no DB or S3 credentials (files come via presigned URLs); in the MVP this is enforced by code and configuration, not IAM, because both containers share the EC2 role (accepted limitation, decisions R11). Its endpoints: `POST /internal/search`, `GET /internal/chunks/{id}/section`, `GET /internal/sections/resolve?ref=&from=`, `PUT /internal/runs/{id}/plan`, `POST /internal/run-items/{id}/finding`.
 
 ## 5. AI pipeline: ingestion → planning → assessment
 

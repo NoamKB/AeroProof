@@ -1,0 +1,69 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "EcrLogin",
+      "Effect": "Allow",
+      "Action": "ecr:GetAuthorizationToken",
+      "Resource": "*"
+    },
+    {
+      "Sid": "EcrPullOurImages",
+      "Effect": "Allow",
+      "Action": [
+        "ecr:BatchCheckLayerAvailability",
+        "ecr:GetDownloadUrlForLayer",
+        "ecr:BatchGetImage"
+      ],
+      "Resource": [
+        "arn:aws:ecr:eu-north-1:ACCOUNT_ID:repository/aeroproof/compliance-api",
+        "arn:aws:ecr:eu-north-1:ACCOUNT_ID:repository/aeroproof/ai-worker"
+      ]
+    },
+    {
+      "Sid": "DocumentsBucketList",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::noam-aeroproof-documents"
+    },
+    {
+      "Sid": "DocumentsReadWrite",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject"
+      ],
+      "Resource": "arn:aws:s3:::noam-aeroproof-documents/*"
+    },
+    {
+      "Sid": "JobsQueue",
+      "Effect": "Allow",
+      "Action": [
+        "sqs:SendMessage",
+        "sqs:ReceiveMessage",
+        "sqs:DeleteMessage",
+        "sqs:ChangeMessageVisibility",
+        "sqs:GetQueueAttributes",
+        "sqs:GetQueueUrl"
+      ],
+      "Resource": "arn:aws:sqs:eu-north-1:ACCOUNT_ID:aeroproof-jobs"
+    },
+    {
+      "Sid": "ReadAppConfig",
+      "Effect": "Allow",
+      "Action": "ssm:GetParameter",
+      "Resource": "arn:aws:ssm:eu-north-1:ACCOUNT_ID:parameter/aeroproof/prod/*"
+    },
+    {
+      "Sid": "DenyParametersOutsideOurPath",
+      "Effect": "Deny",
+      "Action": [
+        "ssm:GetParameter",
+        "ssm:GetParameters",
+        "ssm:GetParametersByPath",
+        "ssm:GetParameterHistory"
+      ],
+      "NotResource": "arn:aws:ssm:eu-north-1:ACCOUNT_ID:parameter/aeroproof/prod/*"
+    }
+  ]
+}
