@@ -8,7 +8,7 @@ from moto import mock_aws
 
 from worker.consumer import poll_once
 
-REGION = "eu-central-1"
+REGION = "eu-north-1"
 
 
 @pytest.fixture

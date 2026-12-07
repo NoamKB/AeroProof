@@ -8,7 +8,7 @@ from pydantic_settings import BaseSettings
 class Settings(BaseSettings):
     # e.g. postgresql+psycopg://aeroproof:secret@localhost:5432/aeroproof
     database_url: str = "postgresql+psycopg://aeroproof:aeroproof@localhost:5432/aeroproof"
-    aws_region: str = "eu-central-1"
+    aws_region: str = "eu-north-1"
     s3_bucket: str = ""  # used from M2 (document upload)
     sqs_queue_url: str = ""  # used from M2 (job enqueue)
     git_sha: str = "dev"  # set by the Docker build; shown in /health

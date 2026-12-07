@@ -33,7 +33,7 @@ services:
       AWS_ENDPOINT_URL: http://moto:5000  # boto3 sends every AWS call to moto instead of AWS
       AWS_ACCESS_KEY_ID: testing
       AWS_SECRET_ACCESS_KEY: testing
-      AWS_REGION: eu-central-1
+      AWS_REGION: eu-north-1
       SQS_QUEUE_URL: http://moto:5000/123456789012/aeroproof-jobs
       S3_BUCKET: aeroproof-documents-local
     depends_on:
