@@ -117,7 +117,7 @@ finalize → rationale + suggested fix → POST finding · compliance-api: verif
 | Reliability | The UI never waits on an LLM. Jobs are idempotent (finding upserted per run item), so redelivery creates no duplicate |
 | Traceability | Each finding stores model, prompt version, chunk IDs and Langfuse trace ID |
 | Errors | Every non-2xx returns `{error: {code, message, request_id}}` |
-| Security | Private S3, IAM instance role (no AWS keys on the box), service token between services, secrets in env |
+| Security | Private S3, IAM instance role (no AWS keys on the box), GitHub → AWS through OIDC (no stored keys), service token between services, secrets in SSM Parameter Store, written to the instance at deploy |
 | Cost | Tool-call cap per requirement, provider budget limits, login before any token spend. Estimate ≈ $5 per 15-requirement run on Opus 5.5 |
 
 **Failure behavior**
@@ -158,6 +158,7 @@ erDiagram
 flowchart LR
   U[Browser] -->|HTTPS| EC2
   GH[GitHub Actions] -->|images| ECR[(ECR)] --> EC2
+  GH -->|OIDC role · deploy via SSM| EC2
   subgraph AWS
     EC2[EC2 · Docker Compose · IAM role<br/>frontend · compliance-api · ai-worker]
     EC2 --> RDS[(RDS PostgreSQL<br/>+ pgvector)]
@@ -168,7 +169,7 @@ flowchart LR
   EC2 --> EXT[Claude API · OpenAI · Langfuse]
 ```
 
-One EC2 instance runs the three containers. Its IAM role grants S3 and SQS access, so no AWS keys are stored on it. All state is in RDS and S3, so EC2 can be rebuilt from the ECR images. CloudWatch collects logs and alarms when a job lands in the DLQ. Only the frontend port is public, and it proxies `/api/*` to compliance-api. **CI** (every PR): lint, unit and API tests, frontend build. **CD** (merge to `main`): build → ECR → deploy → poll `/health`, then a scripted demo smoke test. Local dev and CI use PostgreSQL + pgvector in Docker.
+One EC2 instance in `eu-north-1` runs the three containers. Its IAM role grants S3 and SQS access, so no AWS keys are stored on it (the containers share it: decisions R11). All state is in RDS and S3, so EC2 can be rebuilt from the ECR images. CloudWatch collects logs and alarms when a job lands in the DLQ. Only the frontend port is public, and it proxies `/api/*` to compliance-api. **CI** (every PR): lint, unit and API tests, frontend build. **CD** (merge to `main`): an OIDC role (no stored keys) builds → ECR → starts EC2 if stopped → deploys over SSM Run Command (no SSH) → checks both `/health` report the new commit, then a smoke test (decisions R12, R13). Local dev and CI use PostgreSQL + pgvector in Docker.
 
 ## 9. Test plan
 
@@ -179,4 +180,4 @@ One EC2 instance runs the three containers. Its IAM role grants S3 and SQS acces
 | Worker | Agent loop bound, follow-reference, not-found, contradiction and schema-repair paths | Scripted fake chat model, no network |
 | AI eval (manual, not a CI gate) | **Planning:** recall on ~10 requests. **Assessment:** three configurations on the same dataset: ① Simple RAG baseline (one search + one LLM call; same model, retrieval, output schema and quote verification) ② agent + prompt V1 ③ agent + prompt V2, written from failures seen in V1 traces. Model, tools, retrieval and tool budget stay fixed. Metrics: status accuracy, evidence completeness (expected sections cited), quote-verification rate, latency and cost per requirement | One eval script; Langfuse datasets, scores and traces; results recorded in the repo |
 
-**Data.** *Development, validation and demo:* real aviation manuals of an operator and regulations, authorized for educational purposes, including processing by OpenAI, Anthropic, Langfuse Cloud and AWS. Not committed to the repository; before the demo, the company name is replaced by a fictional name and people's names, emails and logos are removed, keeping content, structure, numbering and references unchanged. *Evaluation:* synthetic or controlled datasets with predefined expected outcomes (ground truth): about 40 requirements across 5 topics, and manuals with planted covered, partial, contradicted and missing cases. Each obligation lists its expected manual sections, and each case is tagged (single section, spread across manuals, cross-reference, condition or exception) so results can be read per type. Expected outcomes are fixed when a dataset is written and checked by the owner, never taken from system output. The eval sets are a **repeatable baseline**: every change to chunking, retrieval, prompts, agent logic or the LLM is measured against them before it is kept.
+**Data.** *Development, validation and demo:* real aviation manuals of an operator and regulations, authorized for educational purposes, including processing by OpenAI, Anthropic, Langfuse Cloud and AWS. Not committed to the repository, and nothing in it (fixtures, results, quotes) may show the operator's name, logo or manual text; the demo uses the original manuals (decisions D1). *Evaluation:* synthetic or controlled datasets with predefined expected outcomes (ground truth): about 40 requirements across 5 topics, and manuals with planted covered, partial, contradicted and missing cases. Each obligation lists its expected manual sections, and each case is tagged (single section, spread across manuals, cross-reference, condition or exception) so results can be read per type. Expected outcomes are fixed when a dataset is written and checked by the owner, never taken from system output. The eval sets are a **repeatable baseline**: every change to chunking, retrieval, prompts, agent logic or the LLM is measured against them before it is kept.

@@ -82,7 +82,7 @@ jobs:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
-      # D5: the course budget keeper stops the instance several times a day
+      # decisions R12: the course budget keeper stops the instance several times a day
       - name: Start the instance if it is stopped
         run: |
           STATE=$(aws ec2 describe-instances --instance-ids "$INSTANCE_ID" \
@@ -99,7 +99,7 @@ jobs:
           aws ec2 wait instance-running --instance-ids "$INSTANCE_ID"
           echo "instance running"
 
-      # D5: running is not enough; the SSM agent must be connected to receive the deploy command
+      # decisions R12: running is not enough; the SSM agent must be connected to receive the deploy command
       - name: Wait for the SSM agent
         run: |
           for _ in $(seq 60); do

@@ -427,7 +427,7 @@ the EC2 `.env`.
 
 **pgvector:** the `vector` extension is **not** created by hand. The first Alembic migration
 (M2) runs `CREATE EXTENSION IF NOT EXISTS vector`, so local, CI and RDS get it the same way
-(decision D7, 2026-12-07). The master user (`rds_superuser`) is allowed to create it. Step 5.5
+(decisions.md R6, 2026-12-07). The master user (`rds_superuser`) is allowed to create it. Step 5.5
 checks from EC2 that RDS offers the extension.
 
 **Tags:** `Project=aeroproof`, `Owner=noam`
@@ -537,7 +537,7 @@ What `aeroproof-app` allows, each statement scoped to our resources:
 | `EcrPullOurImages` | pull from `aeroproof/compliance-api` and `aeroproof/ai-worker` only |
 | `DocumentsBucketList`, `DocumentsReadWrite` | list, get and put objects in `noam-aeroproof-documents` only |
 | `JobsQueue` | send, receive, delete, change visibility, read attributes on `aeroproof-jobs` only |
-| `ReadAppConfig` | `ssm:GetParameter` on `/aeroproof/prod/*` (the production `.env`, decision D8) |
+| `ReadAppConfig` | `ssm:GetParameter` on `/aeroproof/prod/*` (the production `.env`, decisions.md R13) |
 | `DenyParametersOutsideOurPath` | **explicit Deny** of parameter reads outside `/aeroproof/prod/*` |
 
 Why the Deny: `AmazonSSMManagedInstanceCore` allows `ssm:GetParameter(s)` on `*`, and IAM
@@ -625,7 +625,7 @@ Instance ID: `i-09dcdf81daba8fa24`; private IP `172.31.7.67`; public IP: the Ela
 | Setting | Value | Why |
 |---|---|---|
 | AMI | Amazon Linux 2023, x86_64, resolved at launch from `/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64` (`ami-05b026c6eac63e77b`, `al2023-ami-2023.12.20261204.0`) | SSM agent and AWS CLI preinstalled; x86 because CI builds x86 images |
-| Type | `t3.medium` (2 vCPU, 4 GiB), CPU credits `standard` | Owner decision D9. Standard credits: sustained high CPU is throttled, not billed extra (`t3` defaults to unlimited) |
+| Type | `t3.medium` (2 vCPU, 4 GiB), CPU credits `standard` | Owner decision (decisions.md R13). Standard credits: sustained high CPU is throttled, not billed extra (`t3` defaults to unlimited) |
 | Subnet | `subnet-01b66ec524611fa0e` (default, `eu-north-1c`) | Gets a public IP at launch, needed at first boot to download packages (no NAT) |
 | Security group | `aeroproof-app-sg` | |
 | IAM instance profile | `aeroproof-ec2-role` | |
@@ -637,7 +637,7 @@ Instance ID: `i-09dcdf81daba8fa24`; private IP `172.31.7.67`; public IP: the Ela
 The course budget keeper stops running instances at 01:00, 08:00 and 16:00 (Asia/Jerusalem) and
 terminates instances stopped for 15 days. Docker starts at boot and the containers use
 `restart: unless-stopped`, so the app returns after a start; CD starts the instance if needed
-(decision D5).
+(decisions.md R12).
 
 **Tags:** `Name=aeroproof-app`, `Project=aeroproof`, `Owner=noam` (volume: `Name=aeroproof-app-root`)
 
@@ -690,7 +690,7 @@ Checks from inside the instance (run through SSM, step 5.5c; all passed on 2026-
 | Parameter Store Deny | same image, `ssm get-parameter --name /someone-else/secret` | `AccessDeniedException ... explicit deny` |
 | ECR login | `aws ecr get-login-password \| docker login ...` | `Login Succeeded` |
 | RDS reachable | `docker run --rm public.ecr.aws/docker/library/postgres:16-alpine pg_isready -h <rds-endpoint> -p 5432` | `accepting connections` |
-| pgvector offered | `psql` with `DATABASE_URL` from `/aeroproof/prod/env`: `SELECT ... FROM pg_available_extensions WHERE name = 'vector'` | `0.8.6`, not installed (created by the first Alembic migration, D7); user is in `rds_superuser` |
+| pgvector offered | `psql` with `DATABASE_URL` from `/aeroproof/prod/env`: `SELECT ... FROM pg_available_extensions WHERE name = 'vector'` | `0.8.6`, not installed (created by the first Alembic migration, R6); user is in `rds_superuser` |
 
 Run a check through SSM without a shell session:
 
@@ -747,7 +747,7 @@ group blocks it. After a deploy: the compliance-api health JSON.
 ## SSM parameter: `/aeroproof/prod/env`
 
 **Resource:** the production `.env` for Docker Compose, stored whole as one encrypted parameter
-(decision D8). CD writes it to `/opt/aeroproof/.env` on the instance at each deploy, so a rebuilt
+(decisions.md R13). CD writes it to `/opt/aeroproof/.env` on the instance at each deploy, so a rebuilt
 instance gets its config back, and the DB password never sits in a file outside AWS.
 
 **Region:** `eu-north-1`
@@ -846,8 +846,8 @@ What `aeroproof-cd` allows:
 |---|---|---|
 | `EcrLogin` | `ecr:GetAuthorizationToken` (cannot be scoped) | ECR login |
 | `EcrPushOurImages` | push actions, `BatchGetImage`, `DescribeImages` on the two AeroProof repositories | Push images; skip the push when the immutable SHA tag already exists |
-| `StartOurInstance` | `ec2:StartInstances` on `aeroproof-app` only | Start the instance if stopped (D5) |
-| `WatchInstanceState` | `ec2:DescribeInstances`, `ec2:DescribeInstanceStatus`, `ssm:DescribeInstanceInformation` (cannot be scoped) | Wait for EC2 and SSM readiness (D5) |
+| `StartOurInstance` | `ec2:StartInstances` on `aeroproof-app` only | Start the instance if stopped (R12) |
+| `WatchInstanceState` | `ec2:DescribeInstances`, `ec2:DescribeInstanceStatus`, `ssm:DescribeInstanceInformation` (cannot be scoped) | Wait for EC2 and SSM readiness (R12) |
 | `RunDeployCommandOnOurInstance` | `ssm:SendCommand` with `AWS-RunShellScript` on `aeroproof-app` only | The deploy command |
 | `ReadDeployCommandResult` | `ssm:GetCommandInvocation`, `ssm:ListCommandInvocations` (cannot be scoped) | Read the deploy result |
 
