@@ -851,10 +851,21 @@ What `aeroproof-cd` allows:
 | `RunDeployCommandOnOurInstance` | `ssm:SendCommand` with `AWS-RunShellScript` on `aeroproof-app` only | The deploy command |
 | `ReadDeployCommandResult` | `ssm:GetCommandInvocation`, `ssm:ListCommandInvocations` (cannot be scoped) | Read the deploy result |
 
-Not allowed, on purpose: reading `/aeroproof/prod/env` (the instance reads it with its own role),
-S3, SQS, stopping or terminating instances, Session Manager. Starting the instance needs no KMS
-permission: the `aws/ebs` key policy allows any principal in the account to use the key through
-EC2.
+Not allowed directly: reading `/aeroproof/prod/env`, S3, SQS, stopping or terminating
+instances, Session Manager. Starting the instance needs no KMS permission: the `aws/ebs` key
+policy allows any principal in the account to use the key through EC2.
+
+**Indirect permissions (important):** `ssm:SendCommand` runs any shell command as root on
+`aeroproof-app`, and that command acts with the **instance** role. So whoever can assume this role
+can, through a command, do everything the instance can: read `/aeroproof/prod/env` (including the
+DB password), use the bucket and the queue, and connect to the database. In practice this role is
+as powerful as the instance role plus image push. That is inherent to deploying through SSM; the
+trust policy (only `main` of this repository) is what protects it.
+
+**Command output is not private:** `ssm:GetCommandInvocation` and `ssm:ListCommandInvocations`
+cannot be limited to our commands, so this role can read any SSM command output in the shared
+account, and other administrators can read ours. Deploy output must never contain secrets:
+[ec2/deploy.sh](ec2/deploy.sh) prints no values from `.env` and does not use `set -x`.
 
 `ACCOUNT_ID` and `INSTANCE_ID` in the files are replaced when applied. **If the instance is
 rebuilt, its ID changes: apply the inline policy again** (`put-role-policy` below) and update the

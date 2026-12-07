@@ -1,0 +1,104 @@
+#!/bin/bash
+# Deploy one commit on the AeroProof app host. Run by CD through SSM Run Command, as root:
+#   deploy.sh <git-sha> <smoke-job-id>
+# Exits non-zero on any failure, so the CD job fails.
+#
+# No "set -x" and no secret is ever printed: SSM keeps this output, and in the shared account
+# other administrators can read it.
+set -euo pipefail
+
+SHA="$1"
+SMOKE_JOB_ID="$2"
+
+REGION=eu-north-1
+REPO=NoamKB/AeroProof
+APP_DIR=/opt/aeroproof
+PARAMETER=/aeroproof/prod/env
+HEALTH_TIMEOUT_SECONDS=90
+SMOKE_TIMEOUT_SECONDS=60
+
+log() { echo "[deploy] $*"; }
+
+# Read one KEY=value from .env without sourcing it (sourcing would execute its content)
+env_value() { sed -n "s/^$1=//p" "$APP_DIR/.env"; }
+
+# Wait until a /health URL answers with this commit's version
+wait_for_version() {
+  local name="$1" url="$2" body=""
+  for _ in $(seq "$HEALTH_TIMEOUT_SECONDS"); do
+    body=$(curl -fsS --max-time 2 "$url" 2>/dev/null || true)
+    if [[ "$body" == *"\"version\":\"$SHA\""* ]]; then
+      log "$name healthy: $body"
+      return 0
+    fi
+    sleep 1
+  done
+  log "$name not healthy with version $SHA after ${HEALTH_TIMEOUT_SECONDS}s; last answer: ${body:-none}"
+  return 1
+}
+
+# On failure: show container state and recent logs (the apps never log secrets)
+on_error() {
+  log "FAILED; container state and recent logs:"
+  docker compose ps || true
+  docker compose logs --tail 40 || true
+}
+
+ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+REGISTRY="${ACCOUNT_ID}.dkr.ecr.${REGION}.amazonaws.com"
+
+mkdir -p "$APP_DIR"
+cd "$APP_DIR"
+trap on_error ERR
+
+log "commit $SHA"
+
+# 1. The compose file of exactly this commit (public repository)
+curl -fsSL "https://raw.githubusercontent.com/${REPO}/${SHA}/docker-compose.yml" -o docker-compose.yml.new
+mv docker-compose.yml.new docker-compose.yml
+
+# 2. .env from Parameter Store, readable by root only, plus the images to run.
+#    Written to a temporary file first, so a failed read never leaves a half-written .env.
+umask 077
+aws ssm get-parameter --region "$REGION" --name "$PARAMETER" --with-decryption \
+  --query Parameter.Value --output text > .env.new
+{
+  echo "IMAGE_REGISTRY=${REGISTRY}"
+  echo "IMAGE_TAG=${SHA}"
+} >> .env.new
+mv .env.new .env
+umask 022
+log ".env written (keys: $(cut -d= -f1 .env | tr '\n' ' '))"
+
+# 3. Pull and start the new images
+aws ecr get-login-password --region "$REGION" \
+  | docker login --username AWS --password-stdin "$REGISTRY" > /dev/null
+docker compose pull --quiet
+docker compose up -d --remove-orphans
+
+# 4. Both services run this commit (ai-worker's port is reachable from the instance only)
+wait_for_version compliance-api "http://127.0.0.1:$(env_value API_PORT)/health"
+wait_for_version ai-worker "http://127.0.0.1:8001/health"
+
+# 5. Smoke test: one ping job through the real queue (sent with the instance role)
+aws sqs send-message --region "$REGION" --queue-url "$(env_value SQS_QUEUE_URL)" \
+  --message-body "{\"job_type\":\"ping\",\"job_id\":\"${SMOKE_JOB_ID}\",\"payload\":{}}" \
+  --query MessageId --output text > /dev/null
+log "smoke job sent: job_id=${SMOKE_JOB_ID}"
+
+# grep without -q: with pipefail, "grep -q" can end the pipe early and make it look failed
+smoke_processed() {
+  docker compose logs ai-worker 2>/dev/null \
+    | grep "ping job processed job_id=${SMOKE_JOB_ID}$" > /dev/null
+}
+for _ in $(seq "$SMOKE_TIMEOUT_SECONDS"); do
+  smoke_processed && break
+  sleep 1
+done
+smoke_processed || { log "smoke job not processed within ${SMOKE_TIMEOUT_SECONDS}s"; false; }
+log "smoke job processed"
+
+# 6. Free disk space: remove images no container uses (previous commits)
+docker image prune -af > /dev/null
+
+log "deployed $SHA"
