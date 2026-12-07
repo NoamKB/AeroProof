@@ -25,6 +25,9 @@ a short project).
 | RDS PostgreSQL instance | `aeroproof-db` | 5.4 |
 | IAM role (created by the Console for RDS) | `rds-monitoring-role` | 5.4 |
 | IAM role + instance profile (EC2) | `aeroproof-ec2-role` | 5.5a |
+| EC2 instance (+ root volume) | `aeroproof-app` | 5.5b |
+| Elastic IP | `aeroproof-app-eip` | 5.5b |
+| SSM parameter (SecureString) | `/aeroproof/prod/env` | 5.5c |
 
 All commands below assume:
 
@@ -348,12 +351,12 @@ even a laptop with the password.
 
 | Security group | ID | Inbound | Outbound |
 |---|---|---|---|
-| `aeroproof-app-sg` (EC2) | `sg-030ab932577071423` | none yet (port 80 is added in step 5.5) | all (default): EC2 must reach ECR, SQS, S3, SSM and RDS |
+| `aeroproof-app-sg` (EC2) | `sg-030ab932577071423` | TCP 80 from `0.0.0.0/0` (the demo; added in step 5.5b). No port 22: access is through SSM | all (default): EC2 must reach ECR, SQS, S3, SSM and RDS |
 | `aeroproof-db-sg` (RDS) | `sg-0f9812c913d9fc427` | TCP 5432 from `aeroproof-app-sg` only | all (default) |
 
 **Tags:** `Name=<group name>`, `Project=aeroproof`, `Owner=noam`
 
-**Creation method:** AWS CLI (step 5.4).
+**Creation method:** AWS CLI (groups and the 5432 rule: step 5.4; the port 80 rule: step 5.5b).
 
 **CLI equivalent:**
 
@@ -373,6 +376,9 @@ DB_SG=$(aws ec2 create-security-group --group-name aeroproof-db-sg \
 
 aws ec2 authorize-security-group-ingress --group-id "$DB_SG" \
   --protocol tcp --port 5432 --source-group "$APP_SG"
+
+aws ec2 authorize-security-group-ingress --group-id "$APP_SG" \
+  --ip-permissions 'IpProtocol=tcp,FromPort=80,ToPort=80,IpRanges=[{CidrIp=0.0.0.0/0,Description=AeroProof demo HTTP}]'
 ```
 
 **Verification:**
@@ -382,7 +388,7 @@ aws ec2 describe-security-groups --filters 'Name=group-name,Values=aeroproof-*' 
   --query 'SecurityGroups[].{name:GroupName,id:GroupId,inbound:IpPermissions}' --output json
 ```
 
-Expected: `aeroproof-app-sg` with no inbound rules; `aeroproof-db-sg` with one rule, TCP
+Expected: `aeroproof-app-sg` with one rule, TCP 80–80 from `0.0.0.0/0`; `aeroproof-db-sg` with one rule, TCP
 5432–5432, `UserIdGroupPairs` → the `aeroproof-app-sg` ID, and no `IpRanges`.
 
 ---
@@ -601,3 +607,198 @@ aws iam simulate-principal-policy \
 Expected: `AmazonSSMManagedInstanceCore` attached; inline policy `aeroproof-app`; the instance
 profile contains `aeroproof-ec2-role`; `identical`; our parameter `allowed`, the other one
 `explicitDeny`.
+
+---
+
+## EC2: `aeroproof-app` (the app host)
+
+**Resource:** the single instance that runs the containers with Docker Compose. It holds no
+state: all data is in RDS and S3, the images are in ECR and the config is in Parameter Store, so
+it can be rebuilt. No key pair and no SSH: commands and shell sessions go through SSM.
+
+**Region:** `eu-north-1`, Availability Zone `eu-north-1c` (same AZ as RDS)
+Instance ID: `i-09dcdf81daba8fa24`; private IP `172.31.7.67`; public IP: the Elastic IP below.
+
+**Configuration:**
+
+| Setting | Value | Why |
+|---|---|---|
+| AMI | Amazon Linux 2023, x86_64, resolved at launch from `/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64` (`ami-05b026c6eac63e77b`, `al2023-ami-2023.12.20261204.0`) | SSM agent and AWS CLI preinstalled; x86 because CI builds x86 images |
+| Type | `t3.medium` (2 vCPU, 4 GiB), CPU credits `standard` | Owner decision D9. Standard credits: sustained high CPU is throttled, not billed extra (`t3` defaults to unlimited) |
+| Subnet | `subnet-01b66ec524611fa0e` (default, `eu-north-1c`) | Gets a public IP at launch, needed at first boot to download packages (no NAT) |
+| Security group | `aeroproof-app-sg` | |
+| IAM instance profile | `aeroproof-ec2-role` | |
+| Instance metadata | IMDSv2 only (`HttpTokens=required`), hop limit `2` | Hop limit 2 lets containers reach IMDS for the role's credentials |
+| Root volume | `/dev/xvda`, 20 GB gp3, encrypted, deleted with the instance; tagged `aeroproof-app-root` | Room for images; encryption set explicitly (not the account default) |
+| User data | [ec2/user-data.sh](ec2/user-data.sh) | First boot only: Docker, log rotation, Docker enabled at boot, Compose plugin `v5.8.1` (SHA-256 checked), `/opt/aeroproof` |
+| Estimated cost | about $30/month if never stopped, plus about $2/month for the volume | |
+
+The course budget keeper stops running instances at 01:00, 08:00 and 16:00 (Asia/Jerusalem) and
+terminates instances stopped for 15 days. Docker starts at boot and the containers use
+`restart: unless-stopped`, so the app returns after a start; CD starts the instance if needed
+(decision D5).
+
+**Tags:** `Name=aeroproof-app`, `Project=aeroproof`, `Owner=noam` (volume: `Name=aeroproof-app-root`)
+
+**Creation method:** AWS CLI (step 5.5b).
+
+**CLI equivalent** (from the repo root):
+
+```bash
+INSTANCE_ID=$(aws ec2 run-instances \
+  --image-id resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64 \
+  --instance-type t3.medium \
+  --credit-specification CpuCredits=standard \
+  --subnet-id subnet-01b66ec524611fa0e \
+  --security-group-ids sg-030ab932577071423 \
+  --iam-instance-profile Name=aeroproof-ec2-role \
+  --metadata-options HttpTokens=required,HttpPutResponseHopLimit=2,HttpEndpoint=enabled \
+  --block-device-mappings 'DeviceName=/dev/xvda,Ebs={VolumeSize=20,VolumeType=gp3,Encrypted=true,DeleteOnTermination=true}' \
+  --user-data file://infra/ec2/user-data.sh \
+  --tag-specifications \
+    'ResourceType=instance,Tags=[{Key=Name,Value=aeroproof-app},{Key=Project,Value=aeroproof},{Key=Owner,Value=noam}]' \
+    'ResourceType=volume,Tags=[{Key=Name,Value=aeroproof-app-root},{Key=Project,Value=aeroproof},{Key=Owner,Value=noam}]' \
+  --query 'Instances[0].InstanceId' --output text)
+
+aws ec2 wait instance-running --instance-ids "$INSTANCE_ID"
+```
+
+Add `--dry-run` first to check permissions and the course limits without creating anything.
+
+**Verification:**
+
+```bash
+aws ec2 describe-instances --instance-ids "$INSTANCE_ID" --output json \
+  --query 'Reservations[0].Instances[0].{state:State.Name,type:InstanceType,az:Placement.AvailabilityZone,publicIp:PublicIpAddress,profile:IamInstanceProfile.Arn,imds:MetadataOptions.[HttpTokens,HttpPutResponseHopLimit],sg:SecurityGroups[].GroupName,keyName:KeyName}'
+aws ec2 describe-instance-credit-specifications --instance-ids "$INSTANCE_ID" \
+  --query 'InstanceCreditSpecifications[].CpuCredits' --output text
+aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$INSTANCE_ID" \
+  --query 'InstanceInformationList[].[InstanceId,PingStatus,PlatformName]' --output text
+```
+
+Expected: `running`, `t3.medium`, `eu-north-1c`, the Elastic IP, the `aeroproof-ec2-role`
+profile, `["required", 2]`, `["aeroproof-app-sg"]`, `keyName: null`; `standard`; SSM `Online`.
+
+Checks from inside the instance (run through SSM, step 5.5c; all passed on 2026-12-07):
+
+| Check | Command (on the instance) | Result |
+|---|---|---|
+| First boot finished | `cloud-init status` | `status: done` |
+| Docker / Compose | `systemctl is-enabled docker`; `docker compose version` | `enabled`; `v5.8.1` |
+| Role credentials inside a container | `docker run --rm public.ecr.aws/aws-cli/aws-cli sts get-caller-identity` | `assumed-role/aeroproof-ec2-role/...` |
+| Parameter Store Deny | same image, `ssm get-parameter --name /someone-else/secret` | `AccessDeniedException ... explicit deny` |
+| ECR login | `aws ecr get-login-password \| docker login ...` | `Login Succeeded` |
+| RDS reachable | `docker run --rm public.ecr.aws/docker/library/postgres:16-alpine pg_isready -h <rds-endpoint> -p 5432` | `accepting connections` |
+| pgvector offered | `psql` with `DATABASE_URL` from `/aeroproof/prod/env`: `SELECT ... FROM pg_available_extensions WHERE name = 'vector'` | `0.8.6`, not installed (created by the first Alembic migration, D7); user is in `rds_superuser` |
+
+Run a check through SSM without a shell session:
+
+```bash
+CMD_ID=$(aws ssm send-command --instance-ids "$INSTANCE_ID" --document-name AWS-RunShellScript \
+  --parameters 'commands=["cloud-init status","docker compose version"]' \
+  --query Command.CommandId --output text)
+aws ssm wait command-executed --command-id "$CMD_ID" --instance-id "$INSTANCE_ID"
+aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "$INSTANCE_ID" \
+  --query StandardOutputContent --output text
+```
+
+---
+
+## Elastic IP: `aeroproof-app-eip`
+
+**Resource:** a fixed public IPv4 address for the app host. A normal public IP changes on every
+stop/start, and the budget keeper stops the instance several times a day; the Elastic IP stays.
+
+**Region:** `eu-north-1`
+Address: `13.53.103.7`, allocation `eipalloc-0011553d03d7cecaf`, associated with
+`i-09dcdf81daba8fa24`.
+
+**Configuration:** domain `vpc`. Cost: about $3.60/month, charged even while the instance is
+stopped. Release it when AeroProof is torn down.
+
+**Tags:** `Name=aeroproof-app-eip`, `Project=aeroproof`, `Owner=noam`
+
+**Creation method:** AWS CLI (step 5.5b).
+
+**CLI equivalent:**
+
+```bash
+ALLOC_ID=$(aws ec2 allocate-address --domain vpc \
+  --tag-specifications 'ResourceType=elastic-ip,Tags=[{Key=Name,Value=aeroproof-app-eip},{Key=Project,Value=aeroproof},{Key=Owner,Value=noam}]' \
+  --query AllocationId --output text)
+aws ec2 associate-address --instance-id "$INSTANCE_ID" --allocation-id "$ALLOC_ID"
+```
+
+**Verification:**
+
+```bash
+aws ec2 describe-addresses --filters Name=tag:Name,Values=aeroproof-app-eip \
+  --query 'Addresses[].[PublicIp,InstanceId]' --output text
+curl -sS --connect-timeout 5 http://<elastic-ip>/health
+```
+
+Expected: the address and `i-09dcdf81daba8fa24`. Before the first deploy, `curl` is refused
+immediately (port 80 is open but nothing listens); a timeout instead would mean the security
+group blocks it. After a deploy: the compliance-api health JSON.
+
+---
+
+## SSM parameter: `/aeroproof/prod/env`
+
+**Resource:** the production `.env` for Docker Compose, stored whole as one encrypted parameter
+(decision D8). CD writes it to `/opt/aeroproof/.env` on the instance at each deploy, so a rebuilt
+instance gets its config back, and the DB password never sits in a file outside AWS.
+
+**Region:** `eu-north-1`
+
+**Configuration:**
+
+| Setting | Value |
+|---|---|
+| Type | `SecureString`, encrypted with the AWS managed key `alias/aws/ssm` |
+| Tier | Standard (free) |
+| Keys in the value | `API_PORT`, `AWS_REGION`, `SQS_QUEUE_URL`, `S3_BUCKET`, `DATABASE_URL` (template: `.env.example`) |
+| Not in the value | `IMAGE_REGISTRY`, `IMAGE_TAG`: CD sets them on each deploy |
+| Who can read it | the EC2 role (scoped to `/aeroproof/prod/*`, see the role section), and anyone with administrator access to the shared account |
+
+**Tags:** `Project=aeroproof`, `Owner=noam`
+
+**Creation method:** AWS CLI (step 5.5c), the password typed with `read -s` (not echoed, not in
+shell history).
+
+**CLI equivalent:**
+
+```bash
+read -s "DB_PASSWORD?RDS password: "; echo     # zsh; in bash: read -s -p "RDS password: " DB_PASSWORD
+
+ENV_FILE=$(mktemp)
+cat > "$ENV_FILE" <<EOV
+API_PORT=80
+AWS_REGION=eu-north-1
+SQS_QUEUE_URL=https://sqs.eu-north-1.amazonaws.com/<account-id>/aeroproof-jobs
+S3_BUCKET=noam-aeroproof-documents
+DATABASE_URL=postgresql+psycopg://aeroproof:${DB_PASSWORD}@<rds-endpoint>:5432/aeroproof
+EOV
+
+aws ssm put-parameter --name /aeroproof/prod/env --type SecureString \
+  --description "AeroProof production .env (written to /opt/aeroproof/.env by CD)" \
+  --value "file://$ENV_FILE" \
+  --tags Key=Project,Value=aeroproof Key=Owner,Value=noam
+
+rm -f "$ENV_FILE"; unset DB_PASSWORD
+```
+
+To change a value later: write the new full content the same way and run `put-parameter` with
+`--overwrite` instead of `--tags` (tags can be set only at creation). The next deploy picks it up.
+
+**Verification** (metadata only, nothing decrypted):
+
+```bash
+aws ssm describe-parameters --parameter-filters Key=Name,Values=/aeroproof/prod/env \
+  --query 'Parameters[].[Name,Type,KeyId,Version,Tier]' --output text
+aws ssm list-tags-for-resource --resource-type Parameter --resource-id /aeroproof/prod/env \
+  --query TagList --output text
+```
+
+Expected: `/aeroproof/prod/env  SecureString  alias/aws/ssm  <version>  Standard`; both tags.
+That the content is correct is shown by the pgvector check in the EC2 section (it logs in with it).
