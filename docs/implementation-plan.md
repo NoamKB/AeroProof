@@ -47,6 +47,14 @@ infra/            AWS setup scripts + README (CLI, no Terraform)
 - **Understand:** IAM roles vs. access keys, SQS visibility timeout and redrive, how CD reaches EC2.
 - **Owner:** AWS resources and IAM policies, the GitHub Actions workflows. **Delegated:** service scaffolding, Dockerfiles, compose file.
 - **Done when:** a PR runs CI; merging deploys and `/health` answers on the public URL; the worker logs a test SQS message; a message that always fails ends up in the DLQ.
+- **Status: completed (2026-12-07).** Verified on AWS after merge (commit `78813a1`):
+  - **CI:** lint, tests and Docker build on every PR, required by the `protect-main` ruleset (PRs #2–#4 green).
+  - **CD on merge:** OIDC login as `aeroproof-github-cd`, images pushed to ECR, deploy over SSM; both services on the instance reported version `78813a1`; public `http://13.53.103.7/health` → `{"status":"ok","service":"compliance-api","version":"78813a1…","db":"ok"}` (RDS reached with the config from Parameter Store).
+  - **Test SQS message:** the deploy's smoke ping job was received and logged by the worker on every deploy (`deploy-<run>-<attempt>`).
+  - **DLQ:** an always-failing ping job was received 3 times (`receive_count` 1–3, each failed) and SQS moved it to `aeroproof-jobs-dlq` within ~10 s; that test message was then deleted.
+  - **Instance stopped (budget keeper, decisions R12):** with EC2 stopped, a manual CD run found `stopped`, started it, waited for the SSM agent, skipped the build (images already in ECR) and deployed; health and smoke checks passed, ~1 min in total.
+  - **Fixed during the first deploy:** the OIDC trust policy had to match GitHub's immutable subject claim (PR #3); `IMAGE_REGISTRY` had to include the ECR `aeroproof` namespace (PR #4).
+  - All AWS resources and how they were created and checked: `infra/README.md`.
 
 ### M2 — API contract, data model, service communication
 - **Build:** SQLAlchemy models + Alembic migrations for §7 (the first one creates the `vector` extension, decisions R6); JWT login and service-token auth (FR-1); error envelope; requirement import (FR-2); document upload with sha256 duplicate → 409 (FR-3); job enqueue; worker consumer with idempotent handling and failure reporting on the 3rd receive.
