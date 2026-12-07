@@ -1,0 +1,166 @@
+name: CD
+
+# Every push to main (a merged PR) deploys that commit to the EC2 app host:
+# build and push both images to ECR, start the instance if needed, deploy over SSM, check health.
+# CI already ran lint and tests on the PR, and the ruleset blocks a merge without them.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # "Run workflow" button: re-deploy main by hand
+
+permissions:
+  id-token: write # lets the jobs request GitHub's OIDC token for the AWS login
+  contents: read # checkout
+
+# Two deploys never run at the same time; the second waits, a running one is never cancelled
+concurrency:
+  group: cd
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  ECR_REGISTRY: ${{ vars.ECR_REGISTRY }}
+  IMAGE_TAG: ${{ github.sha }} # images are tagged with the full commit SHA (immutable in ECR)
+
+defaults:
+  run:
+    shell: bash # GitHub then runs steps with "-eo pipefail": a failing command fails the step
+
+jobs:
+  build-push:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [compliance-api, ai-worker]
+    env:
+      SERVICE: ${{ matrix.service }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # No AWS keys: exchanges GitHub's OIDC token for 1-hour credentials of aeroproof-github-cd.
+      # The role's trust policy accepts only runs on main of this repository.
+      - name: Log in to AWS (OIDC)
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Show the AWS identity
+        run: aws sts get-caller-identity --query Arn --output text
+
+      - name: Log in to ECR
+        run: |
+          aws ecr get-login-password \
+            | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+
+      # Tags are immutable: re-running a deploy of the same commit must not push again
+      - name: Build and push the image
+        run: |
+          IMAGE="$ECR_REGISTRY/aeroproof/$SERVICE:$IMAGE_TAG"
+          if aws ecr describe-images --repository-name "aeroproof/$SERVICE" \
+              --image-ids imageTag="$IMAGE_TAG" > /dev/null 2>&1; then
+            echo "$IMAGE is already in ECR; skipping the build"
+            exit 0
+          fi
+          docker build --build-arg GIT_SHA="$IMAGE_TAG" -t "$IMAGE" "./$SERVICE"
+          docker push "$IMAGE"
+
+  deploy:
+    needs: build-push
+    runs-on: ubuntu-latest
+    env:
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      APP_URL: ${{ vars.APP_URL }}
+
+    steps:
+      # Each job runs on a fresh machine, so it logs in again
+      - name: Log in to AWS (OIDC)
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # D5: the course budget keeper stops the instance several times a day
+      - name: Start the instance if it is stopped
+        run: |
+          STATE=$(aws ec2 describe-instances --instance-ids "$INSTANCE_ID" \
+            --query 'Reservations[0].Instances[0].State.Name' --output text)
+          echo "instance state: $STATE"
+          if [ "$STATE" = stopping ]; then
+            aws ec2 wait instance-stopped --instance-ids "$INSTANCE_ID"
+            STATE=stopped
+          fi
+          if [ "$STATE" = stopped ]; then
+            aws ec2 start-instances --instance-ids "$INSTANCE_ID" > /dev/null
+            echo "start requested"
+          fi
+          aws ec2 wait instance-running --instance-ids "$INSTANCE_ID"
+          echo "instance running"
+
+      # D5: running is not enough; the SSM agent must be connected to receive the deploy command
+      - name: Wait for the SSM agent
+        run: |
+          for _ in $(seq 60); do
+            PING=$(aws ssm describe-instance-information \
+              --filters "Key=InstanceIds,Values=$INSTANCE_ID" \
+              --query 'InstanceInformationList[0].PingStatus' --output text)
+            if [ "$PING" = Online ]; then
+              echo "SSM agent online"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::SSM agent not online after 5 minutes"
+          exit 1
+
+      # Runs infra/ec2/deploy.sh of this exact commit on the instance, as root, with the
+      # instance role. The smoke job id is unique per run and attempt, so an old log line
+      # can never make a re-run pass.
+      - name: Deploy over SSM
+        run: |
+          SMOKE_JOB_ID="deploy-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          SCRIPT_URL="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/infra/ec2/deploy.sh"
+          COMMAND="curl -fsSL ${SCRIPT_URL} -o /tmp/deploy.sh && bash /tmp/deploy.sh ${GITHUB_SHA} ${SMOKE_JOB_ID}"
+
+          CMD_ID=$(aws ssm send-command --instance-ids "$INSTANCE_ID" \
+            --document-name AWS-RunShellScript \
+            --comment "AeroProof deploy ${GITHUB_SHA::7}" \
+            --parameters "$(jq -n --arg c "$COMMAND" '{commands: [$c], executionTimeout: ["600"]}')" \
+            --query Command.CommandId --output text)
+          echo "SSM command id: $CMD_ID"
+
+          # Poll instead of "aws ssm wait command-executed": that waiter gives up after 100 s
+          STATUS=Pending
+          for _ in $(seq 120); do
+            STATUS=$(aws ssm get-command-invocation --command-id "$CMD_ID" \
+              --instance-id "$INSTANCE_ID" --query Status --output text 2>/dev/null || echo Pending)
+            case "$STATUS" in
+              Pending|InProgress|Delayed) sleep 5 ;;
+              *) break ;;
+            esac
+          done
+
+          echo "----- deploy.sh output -----"
+          aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "$INSTANCE_ID" \
+            --query StandardOutputContent --output text
+          echo "----- deploy.sh errors -----"
+          aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "$INSTANCE_ID" \
+            --query StandardErrorContent --output text
+          echo "status: $STATUS"
+          [ "$STATUS" = Success ]
+
+      # From outside: port 80 is reachable and serves this commit
+      - name: Check the public health endpoint
+        run: |
+          BODY=""
+          for _ in $(seq 10); do
+            BODY=$(curl -fsS --max-time 5 "$APP_URL/health" || true)
+            if [[ "$BODY" == *"\"version\":\"$GITHUB_SHA\""* ]]; then
+              echo "$BODY"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::error::$APP_URL/health does not report $GITHUB_SHA; last answer: ${BODY:-none}"
+          exit 1
