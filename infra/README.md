@@ -28,6 +28,7 @@ a short project).
 | EC2 instance (+ root volume) | `aeroproof-app` | 5.5b |
 | Elastic IP | `aeroproof-app-eip` | 5.5b |
 | SSM parameter (SecureString) | `/aeroproof/prod/env` | 5.5c |
+| IAM role (GitHub Actions CD, OIDC) | `aeroproof-github-cd` | 5.6 |
 
 All commands below assume:
 
@@ -802,3 +803,101 @@ aws ssm list-tags-for-resource --resource-type Parameter --resource-id /aeroproo
 
 Expected: `/aeroproof/prod/env  SecureString  alias/aws/ssm  <version>  Standard`; both tags.
 That the content is correct is shown by the pgvector check in the EC2 section (it logs in with it).
+
+---
+
+## IAM role: `aeroproof-github-cd` (GitHub Actions CD, through OIDC)
+
+**Resource:** the role the CD workflow assumes. No AWS keys are stored in GitHub: each workflow
+run gets a short-lived token signed by GitHub, AWS STS checks it against the account's GitHub
+OIDC provider and this role's trust policy, and returns credentials valid for 1 hour.
+
+The OIDC provider `token.actions.githubusercontent.com` (audience `sts.amazonaws.com`) already
+existed in the shared account. It is only referenced here: never modify or delete it.
+
+**Region:** global (IAM). The permissions point at `eu-north-1` resources.
+ARN: `arn:aws:iam::<account-id>:role/aeroproof-github-cd` (a GitHub repository variable for CD;
+not a secret).
+
+**Configuration:**
+
+| Part | Value |
+|---|---|
+| Trust policy | [iam/github-cd-trust-policy.json](iam/github-cd-trust-policy.json) |
+| Inline policy `aeroproof-cd` | [iam/github-cd-policy.json](iam/github-cd-policy.json) |
+| Managed policies | none |
+| Max session duration | 1 hour (default) |
+
+Who may assume it (trust policy conditions):
+
+| Condition | Value | Effect |
+|---|---|---|
+| Federated principal | the GitHub OIDC provider | Only tokens signed by GitHub |
+| `token.actions.githubusercontent.com:aud` | `sts.amazonaws.com` | The token was issued for AWS |
+| `token.actions.githubusercontent.com:sub` | `repo:NoamKB/AeroProof:ref:refs/heads/main` | Only workflow runs on `main` of this repository. Pull requests, other branches, forks and other repositories are refused |
+
+A job that uses a GitHub `environment:` gets a different `sub`
+(`repo:NoamKB/AeroProof:environment:<name>`) and is refused: the CD job must not use one, or the
+trust policy must change.
+
+What `aeroproof-cd` allows:
+
+| Sid | Allows | Used by CD for |
+|---|---|---|
+| `EcrLogin` | `ecr:GetAuthorizationToken` (cannot be scoped) | ECR login |
+| `EcrPushOurImages` | push actions, `BatchGetImage`, `DescribeImages` on the two AeroProof repositories | Push images; skip the push when the immutable SHA tag already exists |
+| `StartOurInstance` | `ec2:StartInstances` on `aeroproof-app` only | Start the instance if stopped (D5) |
+| `WatchInstanceState` | `ec2:DescribeInstances`, `ec2:DescribeInstanceStatus`, `ssm:DescribeInstanceInformation` (cannot be scoped) | Wait for EC2 and SSM readiness (D5) |
+| `RunDeployCommandOnOurInstance` | `ssm:SendCommand` with `AWS-RunShellScript` on `aeroproof-app` only | The deploy command |
+| `ReadDeployCommandResult` | `ssm:GetCommandInvocation`, `ssm:ListCommandInvocations` (cannot be scoped) | Read the deploy result |
+
+Not allowed, on purpose: reading `/aeroproof/prod/env` (the instance reads it with its own role),
+S3, SQS, stopping or terminating instances, Session Manager. Starting the instance needs no KMS
+permission: the `aws/ebs` key policy allows any principal in the account to use the key through
+EC2.
+
+`ACCOUNT_ID` and `INSTANCE_ID` in the files are replaced when applied. **If the instance is
+rebuilt, its ID changes: apply the inline policy again** (`put-role-policy` below) and update the
+CD variable.
+
+**Tags:** `Project=aeroproof`, `Owner=noam`
+
+**Creation method:** AWS CLI (step 5.6).
+
+**CLI equivalent** (from the repo root):
+
+```bash
+ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+INSTANCE_ID=i-09dcdf81daba8fa24
+render() { sed -e "s/ACCOUNT_ID/${ACCOUNT_ID}/g" -e "s/INSTANCE_ID/${INSTANCE_ID}/g" "$1"; }
+
+aws iam create-role --role-name aeroproof-github-cd \
+  --description "GitHub Actions CD for NoamKB/AeroProof main: ECR push, start EC2, SSM deploy" \
+  --assume-role-policy-document "$(render infra/iam/github-cd-trust-policy.json)" \
+  --tags Key=Project,Value=aeroproof Key=Owner,Value=noam
+
+aws iam put-role-policy --role-name aeroproof-github-cd --policy-name aeroproof-cd \
+  --policy-document "$(render infra/iam/github-cd-policy.json)"
+```
+
+**Verification:**
+
+```bash
+# Stored policies match the files
+diff <(aws iam get-role --role-name aeroproof-github-cd --query Role.AssumeRolePolicyDocument --output json | jq -S .) \
+     <(render infra/iam/github-cd-trust-policy.json | jq -S .) && echo "trust: identical"
+diff <(aws iam get-role-policy --role-name aeroproof-github-cd --policy-name aeroproof-cd --query PolicyDocument --output json | jq -S .) \
+     <(render infra/iam/github-cd-policy.json | jq -S .) && echo "inline: identical"
+aws iam list-attached-role-policies --role-name aeroproof-github-cd --query AttachedPolicies --output text
+
+# Effective permissions (simulated, changes nothing)
+aws iam simulate-principal-policy \
+  --policy-source-arn "arn:aws:iam::${ACCOUNT_ID}:role/aeroproof-github-cd" \
+  --action-names ec2:StartInstances ec2:StopInstances ssm:GetParameter \
+  --resource-arns "arn:aws:ec2:eu-north-1:${ACCOUNT_ID}:instance/${INSTANCE_ID}" \
+  --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text
+```
+
+Expected: `trust: identical`, `inline: identical`, no attached policies; `StartInstances`
+`allowed`, `StopInstances` and `GetParameter` `implicitDeny`. The trust policy itself is proven
+by the first CD run (it can only be exercised from a GitHub Actions run on `main`).
