@@ -30,7 +30,8 @@ Back decisions with tests and the controlled eval dataset (M4), the only basis f
 
 ## Hard Rules
 
-- Real manuals never go in Git (`data/` is ignored). Use de-identified copies only. Do not open files in `data/` unless the owner explicitly authorizes it.
+- Real manuals never go in Git (`data/` is ignored). Do not open files in `data/` unless the owner explicitly authorizes it.
+- Nothing shown to others may display the operator's name or logo: the demo, screenshots, exports, and committed excerpts (test fixtures, eval results). De-identify the manuals (plan → Real manuals) before they are used for any of these.
 - Status derivation and quote verification live in compliance-api, never in the LLM.
 - ai-worker has no DB or AWS data credentials; it talks to compliance-api over HTTP.
 - Architecture or scope changes: discuss first; if approved, update `spec.md` (and `decisions.md`) in the same PR.
