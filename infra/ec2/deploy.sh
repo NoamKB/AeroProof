@@ -70,8 +70,10 @@ mv docker-compose.yml.new docker-compose.yml
 umask 077
 aws ssm get-parameter --region "$REGION" --name "$PARAMETER" --with-decryption \
   --query Parameter.Value --output text > .env.new
+# IMAGE_REGISTRY is everything before "/<service>" in docker-compose.yml: the registry plus the
+# "aeroproof" namespace of the ECR repositories (aeroproof/compliance-api, aeroproof/ai-worker)
 {
-  echo "IMAGE_REGISTRY=${REGISTRY}"
+  echo "IMAGE_REGISTRY=${REGISTRY}/aeroproof"
   echo "IMAGE_TAG=${SHA}"
 } >> .env.new
 mv .env.new .env
