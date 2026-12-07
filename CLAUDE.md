@@ -1,0 +1,46 @@
+# AeroProof — AI-Powered Aviation Compliance
+
+## Project Overview
+
+AeroProof is an aviation compliance assessment platform that uses Agentic RAG to evaluate company manuals against a structured library of regulatory requirements.
+
+The assessment agent investigates documents, retrieves evidence, follows cross-references, and identifies potential compliance gaps. The system validates quoted evidence, derives compliance statuses deterministically, and produces an evidence-linked compliance matrix for human review.
+
+AeroProof is a decision-support system, not an autonomous compliance authority.
+
+## Project Documentation
+
+- `docs/spec.md` — System requirements, scope, and architecture.
+- `docs/decisions.md` — Engineering decisions and their rationale.
+- `docs/implementation-plan.md` — Implementation milestones and acceptance criteria.
+
+Treat these documents as the source of truth. Do not introduce architectural changes or expand the scope without discussing them with the owner.
+
+## Development Approach
+
+AI-Augmented Backend Engineering course project: the goal is a working system and deep understanding.
+
+Follow "How we work" in `docs/implementation-plan.md`, milestone by milestone:
+- Parts marked *Owner*: mentor only — concepts, hints, review. No full solutions unless asked.
+- Parts marked *Delegated*: implement against the interfaces agreed in the milestone brief.
+
+The target is a working, impressive end-to-end demo by the deadline (2026-12-12), not production-grade coverage. Prefer simple, readable solutions and avoid speculative features. Do not add handling for every conceivable edge case: handle the ones named in the spec and in the plan's "Review focus"; raise any other only if it could plausibly break the demo or the evaluation, and let the owner decide.
+
+Back decisions with tests and the controlled eval dataset (M4), the only basis for measured results.
+
+## Hard Rules
+
+- Real manuals never go in Git (`data/` is ignored). Do not open files in `data/` unless the owner explicitly authorizes it.
+- Nothing shown to others may display the operator's name or logo: the demo, screenshots, exports, and committed excerpts (test fixtures, eval results). De-identify the manuals (plan → Real manuals) before they are used for any of these.
+- Status derivation and quote verification live in compliance-api, never in the LLM.
+- ai-worker has no DB or AWS data credentials; it talks to compliance-api over HTTP.
+- Architecture or scope changes: discuss first; if approved, update `spec.md` (and `decisions.md`) in the same PR.
+
+## Git Workflow
+
+- Never work on `main`. If the current branch is `main`, stop and ask for a task branch before editing any file.
+- One branch per task, created from an up-to-date `main` (`git switch main`, `git pull`, `git switch -c <type>/<short-name>`, e.g. `feat/m3-chunker`, `docs/claude-md`).
+- When the task is done: add, commit, push the branch, open a PR, then return to `main`. Pull `main` again before the next branch so it includes merged work.
+- No git worktrees.
+- The owner runs git commands. Claude runs them only when explicitly asked for that task.
+- Small, clear commits. No AI attribution in commits or PRs.
