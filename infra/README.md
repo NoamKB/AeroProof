@@ -834,10 +834,17 @@ Who may assume it (trust policy conditions):
 |---|---|---|
 | Federated principal | the GitHub OIDC provider | Only tokens signed by GitHub |
 | `token.actions.githubusercontent.com:aud` | `sts.amazonaws.com` | The token was issued for AWS |
-| `token.actions.githubusercontent.com:sub` | `repo:NoamKB/AeroProof:ref:refs/heads/main` | Only workflow runs on `main` of this repository. Pull requests, other branches, forks and other repositories are refused |
+| `token.actions.githubusercontent.com:sub` | `repo:NoamKB@158513190/AeroProof@1479794533:ref:refs/heads/main` | Only workflow runs on `main` of this repository. Pull requests, other branches, forks and other repositories are refused |
+
+The repository uses GitHub's **immutable subject claims**: the `sub` carries the numeric IDs of
+the owner (`158513190`) and the repository (`1479794533`), so a renamed or re-created repository
+with the same name cannot match. Check the format with
+`gh api repos/NoamKB/AeroProof/actions/oidc/customization/sub` (`sub_claim_prefix`); a `sub`
+without the IDs (`repo:NoamKB/AeroProof:...`) is refused, which is what made the first CD run fail
+(2026-12-07).
 
 A job that uses a GitHub `environment:` gets a different `sub`
-(`repo:NoamKB/AeroProof:environment:<name>`) and is refused: the CD job must not use one, or the
+(`<sub_claim_prefix>:environment:<name>`) and is refused: the CD job must not use one, or the
 trust policy must change.
 
 What `aeroproof-cd` allows:
