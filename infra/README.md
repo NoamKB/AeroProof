@@ -201,9 +201,10 @@ tags.
 pushes them here; EC2 pulls them for `docker compose up`.
 
 **Region:** `eu-north-1`
-Registry: `<account-id>.dkr.ecr.eu-north-1.amazonaws.com` (the `IMAGE_REGISTRY` value in
-`.env`). Image URIs: `<registry>/aeroproof/compliance-api:<git sha>` and
-`<registry>/aeroproof/ai-worker:<git sha>`.
+Registry: `<account-id>.dkr.ecr.eu-north-1.amazonaws.com` (the `ECR_REGISTRY` GitHub variable;
+`docker login` uses it). Image URIs: `<registry>/aeroproof/compliance-api:<git sha>` and
+`<registry>/aeroproof/ai-worker:<git sha>`. On EC2, `.env` holds `IMAGE_REGISTRY=<registry>/aeroproof`
+(registry plus namespace: everything before `/<service>` in `docker-compose.yml`).
 
 **Configuration** (same for both):
 
