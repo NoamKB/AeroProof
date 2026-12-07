@@ -16,6 +16,8 @@ a short project).
 | SQS queue (dead-letter) | `aeroproof-jobs-dlq` | 5.1 |
 | SQS queue (jobs) | `aeroproof-jobs` | 5.1 |
 | S3 bucket | `noam-aeroproof-documents` | 5.2 |
+| ECR repository | `aeroproof/compliance-api` | 5.3 |
+| ECR repository | `aeroproof/ai-worker` | 5.3 |
 
 All commands below assume:
 
@@ -179,3 +181,59 @@ aws s3api get-bucket-tagging      --bucket "$BUCKET" --output json
 Expected: `"LocationConstraint": "eu-north-1"`; `BlockPublicAcls`, `IgnorePublicAcls`,
 `BlockPublicPolicy` and `RestrictPublicBuckets` all `true`; `"SSEAlgorithm": "AES256"`; both
 tags.
+
+---
+
+## ECR: `aeroproof/compliance-api` and `aeroproof/ai-worker`
+
+**Resource:** two private ECR repositories, one per service image. CD builds the images and
+pushes them here; EC2 pulls them for `docker compose up`.
+
+**Region:** `eu-north-1`
+Registry: `<account-id>.dkr.ecr.eu-north-1.amazonaws.com` (the `IMAGE_REGISTRY` value in
+`.env`). Image URIs: `<registry>/aeroproof/compliance-api:<git sha>` and
+`<registry>/aeroproof/ai-worker:<git sha>`.
+
+**Configuration** (same for both):
+
+| Setting | Value | Why |
+|---|---|---|
+| `imageTagMutability` | `IMMUTABLE` | A tag, once pushed, can never point to a different image: the git SHA tag always means exactly that commit. Consequence for CD: never push a moving tag such as `latest`, and pushing the same SHA twice (a re-run deploy) fails, so CD must skip the push when the tag already exists |
+| `imageScanningConfiguration.scanOnPush` | `true` | Basic vulnerability scan of each pushed image (free) |
+| `encryptionConfiguration` | `AES256` (default) | Encrypted at rest |
+| Lifecycle policy | none | Storage is small for the demo |
+| Repository policy | none: push access comes from the GitHub OIDC role (step 5.6), pull access from the EC2 instance role (step 5.5) | |
+
+**Tags:** `Project=aeroproof`, `Owner=noam`
+
+**Creation method:** AWS Console (step 5.3); tags added in the Console after creation.
+
+**CLI equivalent:**
+
+```bash
+for repo in aeroproof/compliance-api aeroproof/ai-worker; do
+  aws ecr create-repository --repository-name "$repo" \
+    --image-tag-mutability IMMUTABLE \
+    --image-scanning-configuration scanOnPush=true \
+    --encryption-configuration encryptionType=AES256 \
+    --tags Key=Project,Value=aeroproof Key=Owner,Value=noam
+done
+```
+
+**Verification:**
+
+```bash
+aws ecr describe-repositories \
+  --repository-names aeroproof/compliance-api aeroproof/ai-worker \
+  --query 'repositories[].[repositoryName, imageTagMutability, imageScanningConfiguration.scanOnPush, encryptionConfiguration.encryptionType]' \
+  --output table
+
+for repo in aeroproof/compliance-api aeroproof/ai-worker; do
+  aws ecr list-tags-for-resource --output json \
+    --resource-arn "$(aws ecr describe-repositories --repository-names "$repo" \
+      --query 'repositories[0].repositoryArn' --output text)"
+done
+```
+
+Expected: both repositories with `IMMUTABLE`, `True`, `AES256`; each with the tags
+`Project=aeroproof` and `Owner=noam`.
