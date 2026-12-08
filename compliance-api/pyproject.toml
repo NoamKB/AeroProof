@@ -4,7 +4,9 @@ version = "0.1.0"
 description = "AeroProof compliance-api: data, business logic, retrieval and review."
 requires-python = ">=3.12"
 dependencies = [
+    "alembic~=1.20",
     "fastapi~=0.165",
+    "pgvector~=0.5",
     "psycopg[binary]~=3.3",
     "pydantic-settings~=2.16",
     "sqlalchemy~=2.1",
@@ -20,6 +22,7 @@ dev = [
     "httpx2~=2.18",  # FastAPI's TestClient
     "pytest~=9.2",
     "ruff~=0.17",
+    "testcontainers[postgres]~=4.15",  # starts a throwaway Postgres for the DB tests
 ]
 
 [tool.pytest.ini_options]
