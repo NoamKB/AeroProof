@@ -13,6 +13,7 @@ AeroProof is a decision-support system, not an autonomous compliance authority.
 - `docs/spec.md` — System requirements, scope, and architecture.
 - `docs/decisions.md` — Engineering decisions and their rationale.
 - `docs/implementation-plan.md` — Implementation milestones and acceptance criteria.
+- `docs/runbook.md` — Health checks, redeploy, known problems, before-demo checklist. Update it when a milestone adds something to check.
 
 Treat these documents as the source of truth. Do not introduce architectural changes or expand the scope without discussing them with the owner.
 
