@@ -1,0 +1,22 @@
+{
+  "mcpServers": {
+    "github": {
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp",
+      "headersHelper": "echo \"{\\\"Authorization\\\": \\\"Bearer $(gh auth token)\\\"}\"",
+      "headers": {
+        "X-MCP-Toolsets": "context,actions,pull_requests"
+      }
+    },
+    "aws": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": [
+        "mcp-proxy-for-aws-cli@2.0.0",
+        "https://aws-mcp.eu-central-1.api.aws/mcp",
+        "--metadata",
+        "AWS_REGION=eu-north-1"
+      ]
+    }
+  }
+}
