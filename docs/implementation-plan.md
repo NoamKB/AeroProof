@@ -96,7 +96,7 @@ infra/            AWS setup scripts + README (CLI, no Terraform)
 - **Done when:** the full user flow works in the browser against the deployed system.
 
 ### M9 — Hardening and demo readiness
-- **Build:** failure paths end-to-end (retries, failed items, DLQ alarm in CloudWatch), scripted demo smoke test in CD, real manuals loaded on the deployed system (after HTTPS, decisions Open), spec in sync.
+- **Build:** failure paths end-to-end (retries, failed items, DLQ alarm in CloudWatch), scripted demo smoke test in CD, real manuals loaded on the deployed system (after HTTPS, decisions R16), spec in sync.
 - **Owner:** failure-path verification, smoke test. **Delegated:** small fixes.
 - **Done when:** the smoke test passes after deploy; a forced failure reaches the DLQ and raises the alarm; the demo scenario runs on the deployed system.
 

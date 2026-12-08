@@ -129,7 +129,7 @@ matters only if nothing deploys for two weeks.
 2. **About 30 minutes before**, after the budget keeper's last stop (demo at 17:00 → after 16:00): run section 3
    and wait for green.
 3. Run 1a (right SHA) and the DLQ check in 2a (0).
-4. Plain HTTP: no real manuals on the deployed system until HTTPS is in place (`docs/decisions.md`, Open).
+4. Plain HTTP: no real manuals on the deployed system until HTTPS is in place (`docs/decisions.md`, R16).
 
 From M9 on, a scripted demo smoke test replaces step 2.
 
