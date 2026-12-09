@@ -7,8 +7,10 @@ from fastapi import FastAPI
 
 from app.auth import router as auth_router
 from app.config import check_auth_settings, get_settings
+from app.documents import router as documents_router
 from app.errors import register_error_handlers
 from app.health import router as health_router
+from app.requirements import router as requirements_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
@@ -24,3 +26,5 @@ app = FastAPI(title="AeroProof compliance-api", lifespan=lifespan)
 register_error_handlers(app)
 app.include_router(health_router)
 app.include_router(auth_router)
+app.include_router(requirements_router)
+app.include_router(documents_router)
