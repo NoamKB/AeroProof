@@ -83,11 +83,11 @@ infra/            AWS setup scripts + README (CLI, no Terraform)
   5. Retrieval check (D8): `evals/synthetic_manuals.py`, `evals/retrieval_check.py`, `evals/datasets/retrieval_synthetic.json`; owner's real-corpus queries in `data/`.
   6. Verification on AWS after deploy (runbook §7), with the synthetic manuals.
   7. Remove obsolete M2 test documents marked `ready` without ingestion, after checking which records and S3 objects they are.
-- **Status: in progress.** Implemented on `feat/m3`, not merged or deployed.
+- **Status: in progress.** Implemented on `feat/m3` (commits `5266b02`, `aca79bb`, `9275db5`, pushed); no PR yet, not merged or deployed. `OPENAI_API_KEY` added to `/aeroproof/prod/env` by the owner (2026-12-09).
   - **Tests:** 120 API (from 62) and 54 worker (from 25), green locally: parser cases from the M0 findings (chapters from 0 and 1, missing start value, skipped parent level, empty numbered item, front matter, merged cells, other lists, annexes, Hebrew), chunker (HE/EN, splitting, tables), reference parsing (23 forms), RRF, chunk replacement and status recheck under the lock, search (stemming, OR, stop words, ready only, Hebrew vs English), section cap, resolve (nested, stale, ambiguous).
   - **Local stack (fake embeddings), 2026-12-09:** both synthetic manuals `ready` in about 1 s (12 and 6 chunks); search, section read and resolve answer as specified; retrieval check hit@5 10/11, MRR 0.84. Fake embeddings only match shared words, so this number checks the pipeline, not retrieval quality: the one miss is the Hebrew query.
   - **Task 7:** the deployed database had no documents (0 documents, 0 requirements; S3 bucket empty), so nothing was deleted on AWS. Four local test documents (`ready`, 0 chunks) were removed from the local Docker database.
-  - **Still open:** retrieval check with real embeddings (synthetic + real corpus, D8); owner's A15 check of deep paths against Word on the real manuals; deploy and the AWS check (task 6).
+  - **Still open:** PR → CI → merge → CD (owner approval); AWS check (task 6, runbook §7); retrieval check with real embeddings (synthetic + real corpus, D8); owner's A15 check of deep paths against Word on the real manuals.
 
 ### M4 — Controlled evaluation dataset (can run alongside M3)
 - **Build:** synthetic manuals + requirement library (~40 requirements, 5 topics); ~15 assessment cases with expected status, expected section paths per obligation and a type tag; ~10 planning requests over the expert-written IFR requirement library, each with manually defined expected requirements (recall first, then precision). Stored in `evals/datasets/`.
