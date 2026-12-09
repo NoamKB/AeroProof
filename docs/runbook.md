@@ -117,6 +117,7 @@ checks the public `/health`. It takes about 1 minute. Green means the deployment
 | Old `version` in 1a | The last CD run failed or never ran | 1c, read the failed step, fix, redeploy |
 | DLQ above 0 | A job failed 3 times | 2b to read the error. Look at the message before deleting it |
 | SSM `None` right after a start | The agent needs about a minute to connect | Wait, then repeat 2a |
+| Local containers restart with `PermissionError` on `/srv/app/...` | Files in your checkout are owner-only (`-rw-------`): `git pull` ran in a shell with `umask 077` (the SSM key procedure in `infra/README.md` sets it). The image keeps the mode, and its user cannot read them | `find . -type f -perm 600 -not -path "*/.venv/*" -not -path "./.git/*" -exec chmod go+r {} +`, then `dc build`. CI and CD build from a fresh checkout and are not affected |
 
 The budget keeper also **terminates** a server that has been stopped for 15 days. Any deploy starts it, so this
 matters only if nothing deploys for two weeks.
@@ -155,9 +156,29 @@ curl -sS -H "Authorization: Bearer $TOKEN" localhost:8000/documents
 
 dc logs -f ai-worker   # follow the worker (Ctrl-C to stop following)
 
+# M3: ingest the two synthetic manuals and check retrieval
+uv run --project ai-worker python evals/synthetic_manuals.py /tmp/aeroproof-synthetic
+curl -sS -H "Authorization: Bearer $TOKEN" -F file=@/tmp/aeroproof-synthetic/synthetic-om-a.docx -F doc_type=OM-A localhost:8000/documents
+curl -sS -H "Authorization: Bearer $TOKEN" -F file=@/tmp/aeroproof-synthetic/synthetic-om-d.docx -F doc_type=OM-D localhost:8000/documents
+curl -sS -H "Authorization: Bearer $TOKEN" localhost:8000/documents        # a few seconds later: both ready
+API_BASE_URL=http://localhost:8000 SERVICE_TOKEN=local-dev-service-token \
+  uv run --project ai-worker python evals/retrieval_check.py evals/datasets/retrieval_synthetic.json
+
 # Stop everything. The local database is kept; adding -v would delete it too
 dc down
 ```
+
+**Embeddings are fake locally** (word hashing: no network, no cost; decisions R19), so the retrieval check
+above tests the pipeline, not retrieval quality. For real embeddings, start the stack from a shell that has the
+key, then re-ingest (a new database or new files; the same file again is a 409):
+
+```bash
+read -s "OPENAI_API_KEY?OpenAI API key: "; echo; export OPENAI_API_KEY   # zsh; not echoed, not in history
+EMBEDDINGS_FAKE=false dc up -d compliance-api                           # recreated with the real key
+```
+
+Real manuals on the local stack only (decisions D1, R16): upload them from `data/` the same way; the real-corpus
+queries stay in `data/` (decisions D8).
 
 Tests, the same as CI runs them. Run each line from the repo root. use (command) for a subshell:
 
@@ -189,7 +210,15 @@ aws ssm start-session --target i-09dcdf81daba8fa24 \
   --parameters '{"portNumber":["80"],"localPortNumber":["8080"]}'
 ```
 
-**Terminal 2: the M2 flow.** `localhost:8080` is now the server's API.
+**Last verified on AWS (2026-12-09, by hand):** login, JWT authorization in Swagger UI and authenticated GET
+requests. The upload-to-worker part below (upload → `ready`, worker log) has run only on the local stack (§6),
+not yet on AWS: it is checked in M3, with real ingestion of the synthetic manuals.
+
+**In a browser (Swagger UI):** open `http://localhost:8080/docs`. Run `POST /auth/login` with *Try it out*, copy
+`access_token` from the answer, click *Authorize* and paste it (the token only, without `Bearer`). Every request
+from the page then carries the token until you reload it.
+
+**Terminal 2: login, import, ingestion.** `localhost:8080` is now the server's API.
 
 ```bash
 API=http://localhost:8080
@@ -202,22 +231,42 @@ TOKEN=$(curl -sS -X POST $API/auth/login -H 'Content-Type: application/json' \
 unset PW
 AUTH="Authorization: Bearer $TOKEN"
 
-# Synthetic test files (refs prefixed TEST- so they can never clash with the real library)
+# Synthetic test files: a requirement (ref prefixed TEST- so it can never clash with the real library)
+# and the two synthetic manuals (real DOCX files with Word numbering; invented text)
 printf 'ref,topic,text\nTEST-1,Test,Synthetic requirement for the deploy check.\n' > /tmp/aeroproof-test.csv
-printf '%%PDF-1.7 synthetic AeroProof deploy check %s' "$(date +%s)" > /tmp/aeroproof-test.pdf
+uv run --project ai-worker python evals/synthetic_manuals.py /tmp/aeroproof-synthetic
 
 curl -sS -H "$AUTH" -F file=@/tmp/aeroproof-test.csv $API/requirements/import            # created / skipped
-curl -sS -H "$AUTH" -F file=@/tmp/aeroproof-test.pdf -F doc_type=TEST $API/documents     # 202, status queued
-curl -sS -H "$AUTH" $API/documents                                                        # a few seconds later: ready
+curl -sS -H "$AUTH" -F file=@/tmp/aeroproof-synthetic/synthetic-om-a.docx -F doc_type=OM-A $API/documents   # 202
+curl -sS -H "$AUTH" -F file=@/tmp/aeroproof-synthetic/synthetic-om-d.docx -F doc_type=OM-D $API/documents   # 202
+curl -sS -H "$AUTH" $API/documents                                                        # a few seconds later: both ready
 ```
 
-- **Good:** import answers `{"total":1,"created":1,...}` (`skipped` on later runs); the upload answers 202
-  with `"status":"queued"`; the document list then shows it `ready`.
-- **Then:** 2b shows the worker log (`job received ... ingest_document`, `downloaded bytes=...`), and the
-  DLQ check in 2a is 0.
-- **Stuck in `queued`:** the worker is not consuming (2b). **`failed`:** its `error_code` says where.
-- Each run adds a test document to the deployed database (the PDF differs every time). Fine until the
-  demo; clearing test data is part of demo preparation (M9).
+- **Good:** import answers `{"total":1,"created":1,...}` (`skipped` on later runs); each upload answers 202
+  with `"status":"queued"`; the document list then shows both `ready`.
+- **Then:** 2b shows the worker log (`job received ... ingest_document`, `downloaded bytes=...`,
+  `blocks=26 chunks=12` for OM-A, `blocks=14 chunks=6` for OM-D), and the DLQ check in 2a is 0.
+- **Stuck in `queued`:** the worker is not consuming (2b). **`failed`:** its `error_code` says where
+  (`embeddings_unavailable`: the OpenAI key in `/aeroproof/prod/env` is missing or wrong).
+- The same files again → 409: the synthetic manuals are uploaded once per database. Clearing test data is part
+  of demo preparation (M9).
+
+**Search on AWS.** `/internal/*` takes the service token, which never leaves the server: run the search inside
+the worker container, which has it. The output holds only manuals, paths and ranks (no secret):
+
+```bash
+# The command goes in a JSON file: its quotes would not survive the shell otherwise
+cat > /tmp/aeroproof-search.json <<'EOF'
+{"commands": ["cd /opt/aeroproof && docker compose exec -T ai-worker python -c \"import os, httpx2; r = httpx2.post('http://compliance-api:8000/internal/search', headers={'Authorization': 'Bearer ' + os.environ['SERVICE_TOKEN']}, json={'query': 'NVG training', 'top_k': 3}, timeout=30); print([(x['doc_type'], x['section_path'], x['vector_rank'], x['text_rank']) for x in r.json()['results']])\""]}
+EOF
+CMD_ID=$(aws ssm send-command --instance-ids i-09dcdf81daba8fa24 --document-name AWS-RunShellScript \
+  --parameters file:///tmp/aeroproof-search.json --query Command.CommandId --output text)
+aws ssm wait command-executed --command-id "$CMD_ID" --instance-id i-09dcdf81daba8fa24
+aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id i-09dcdf81daba8fa24 \
+  --query StandardOutputContent --output text
+```
+
+- **Good:** `[('OM-D', '3.2.a', 1, 1), ...]`: the NVG training item of OM-D first, found by both rankings.
 
 Close the tunnel with Ctrl-C in terminal 1.
 

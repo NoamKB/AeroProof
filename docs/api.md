@@ -23,8 +23,14 @@ add rows. FastAPI also serves the generated schema at `/docs`.
 | 6 | GET | `/documents/{id}` | reviewer | — | 200 document | 401, 404 `document_not_found` |
 | 7 | GET | `/internal/documents/{id}/download-url` | worker | — | 200 `{url, expires_in}` (presigned S3 GET, 15 min) | 401, 404 |
 | 8 | PUT | `/internal/documents/{id}/status` | worker | JSON `{status: processing \| ready \| failed, error_code?}` | 200 document, with the status now stored | 401, 404, 409 `invalid_status_transition`, 422 |
+| 9 | PUT | `/internal/documents/{id}/chunks` | worker | JSON `{chunks: [{seq, section_path, paths, context, page?, text}]}`, at least one | 200 `{document_id, status, stored}` | 401, 404, 422, 503 `embeddings_unavailable` |
+| 10 | POST | `/internal/search` | worker | JSON `{query, top_k?}` (`top_k` 1–20, default 8) | 200 `{results: [search result]}`, best first | 401, 422, 503 `embeddings_unavailable` |
+| 11 | GET | `/internal/chunks/{id}/section` | worker | — | 200 section | 401, 404 `chunk_not_found` |
+| 12 | GET | `/internal/sections/resolve` | worker | query `ref` (1–200 characters), `from`? (the chunk id the reference was read in) | 200 section, or `{found: false, reason}` | 401, 422 |
 
 **document** = `{id, title, doc_type, language, status, error_code, created_at}`. Never `s3_key` or `sha256`.
+**search result** = `{chunk_id, document_id, doc_type, title, section_path, context, page, text, score, vector_rank, text_rank}`; a citation is `doc_type` + `section_path` (e.g. `OM-A 8.3.b`); `vector_rank` / `text_rank` are null when the chunk was not in that ranking.
+**section** = `{found, reason, document_id, doc_type, title, section_path, context, truncated, chunks: [{chunk_id, section_path, page, text}]}`.
 
 ## Rules behind the endpoints
 **Requirement import (#2).** All rows are checked first; any invalid row (missing value, a `ref` repeated in the
@@ -57,5 +63,23 @@ The worker compares the returned status with the one it sent: asked `processing`
 already finished; it deletes the message and stops.
 
 **Known limitations (accepted for the MVP).** Two copies of a job can both pass `processing` at once and do the
-work twice; this stays harmless as long as ingestion replaces a document's chunks instead of appending (M3). A reset
+work twice; this stays harmless because ingestion replaces a document's chunks instead of appending (#9). A reset
 document has one live job: failed messages sit in the DLQ, which is never re-driven automatically.
+
+**Chunks (#9, decisions R19).** The worker sends every chunk of a document in one call; `context` is without the
+manual (the API prefixes the document's `doc_type`). Only a `processing` document accepts chunks: the status is
+checked, the chunks are embedded (no lock held), the document row is locked and the status checked again, then the
+old chunks are deleted and the new ones inserted in one transaction. Any other status → 200 with `status` as stored
+and nothing changed (a stale or duplicate job); the worker then stops without reporting `ready`. An embedding failure
+→ 503, nothing stored, the job is retried.
+
+**Search (#10, decisions A4, A18).** Over every `ready` document. Two rankings of 50 candidates each, vector (cosine
+distance) and full-text (`english` configuration, any query word may match), fused by Reciprocal Rank Fusion
+(`1 / (60 + rank)` summed over the rankings). Full-text does not translate: a Hebrew query against English text is
+in effect vector-only.
+
+**Sections (#11, #12, decisions A19, A20).** #11: the level-1 section around the chunk (`8.3` for a chunk of
+`8.3.b`). #12: the section or nested item the reference names (`Part A 8.3.n`, `paragraph 8.1.o`, `section 2.2
+above`). Both: whole chunks in document order, at most 12,000 characters around the requested one, `truncated` when
+more exists. A reference that leads nowhere is not an error: `found: false` with a `reason` (stale path, manual not
+loaded, two ready documents of one manual, range, regulation, not a reference).

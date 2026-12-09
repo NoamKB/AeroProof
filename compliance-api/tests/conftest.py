@@ -5,7 +5,8 @@ container (the same image as local development) and runs the Alembic migrations 
 tests check the real schema. Needs Docker; tests that do not use the database never start it.
 
 Endpoint tests use `api`: a client logged in as the reviewer, on the test database and on a fake
-S3 + SQS (moto, in memory).
+S3 + SQS (moto, in memory). `worker_api` is the same client, also accepted on /internal/*, with
+the fake embedder (no OpenAI calls in tests).
 """
 
 from pathlib import Path
@@ -20,12 +21,13 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 from testcontainers.community.postgres import PostgresContainer
 
-from app.auth import require_reviewer
+from app.auth import require_reviewer, require_service
 from app.aws import s3_client, sqs_client
 from app.config import get_settings
 from app.db import get_engine
 from app.main import app
 from app.models import Base
+from app.retrieval.embeddings import FakeEmbedder, get_embedder
 
 REGION = "eu-north-1"
 
@@ -109,3 +111,12 @@ def api(db_session, aws):
     app.dependency_overrides[require_reviewer] = lambda: "reviewer"
     yield TestClient(app)
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def worker_api(api):
+    """`api`, also accepted on /internal/* (the token itself is tested in test_auth.py), with
+    deterministic fake embeddings instead of OpenAI."""
+    app.dependency_overrides[require_service] = lambda: None
+    app.dependency_overrides[get_embedder] = FakeEmbedder
+    return api

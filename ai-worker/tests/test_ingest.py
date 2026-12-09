@@ -1,4 +1,7 @@
-"""ingest_document against a fake compliance-api + S3 (httpx2.MockTransport, no network)."""
+"""ingest_document against a fake compliance-api + S3 (httpx2.MockTransport, no network).
+
+The downloaded file is a real synthetic PDF, so parsing and chunking run for real.
+"""
 
 import json
 
@@ -10,7 +13,7 @@ from worker.errors import JobFailed
 from worker.jobs import report_final_failure, run_job
 
 TOKEN = "test-service-token"
-FILE = b"%PDF-1.7 synthetic test manual"
+PDF_PAGE = ["Synthetic test manual", "Fuel policy applies to every flight."]
 PRESIGNED = "https://bucket.s3.test/documents/abc.pdf?X-Amz-Signature=sig"
 
 
@@ -21,12 +24,15 @@ class FakeApi:
         self.status = status
         self.download_status = download_status
         self.api_down = api_down
+        self.file = b""  # set by the fixture: a synthetic PDF
         self.requests = []
+        self.chunks = []
+        self.finish_while_chunking = False  # another copy of the job finishes meanwhile
 
     def __call__(self, request: httpx2.Request) -> httpx2.Response:
         self.requests.append(request)
         if request.url.host == "bucket.s3.test":
-            return httpx2.Response(self.download_status, content=FILE)
+            return httpx2.Response(self.download_status, content=self.file)
         if self.api_down:
             raise httpx2.ConnectError("connection refused")
         if request.url.path == "/internal/documents/7/download-url":
@@ -36,6 +42,13 @@ class FakeApi:
             if self.status not in ("ready", "failed"):  # final statuses never change
                 self.status = new["status"]
             return httpx2.Response(200, json={"id": 7, "status": self.status})
+        if request.url.path == "/internal/documents/7/chunks":
+            if self.finish_while_chunking:
+                self.status = "ready"
+            if self.status == "processing":  # only a processing document accepts chunks
+                self.chunks = json.loads(request.content)["chunks"]
+            body = {"document_id": 7, "status": self.status, "stored": len(self.chunks)}
+            return httpx2.Response(200, json=body)
         return httpx2.Response(404, json={"error": {"code": "not_found"}})
 
     def reported(self):
@@ -45,8 +58,9 @@ class FakeApi:
 
 
 @pytest.fixture
-def fake_api(monkeypatch):
+def fake_api(monkeypatch, pdf_builder):
     fake = FakeApi()
+    fake.file = pdf_builder([PDF_PAGE])
     transport = httpx2.MockTransport(fake)
     headers = {"Authorization": f"Bearer {TOKEN}"}
     api_client = httpx2.Client(transport=transport, base_url="http://api", headers=headers)
@@ -65,6 +79,9 @@ def test_ingest_reports_processing_downloads_then_ready(fake_api):
 
     assert fake_api.reported() == ["processing", "ready"]
     assert fake_api.status == "ready"
+    [chunk] = fake_api.chunks  # parsed and chunked before ready: one PDF page
+    assert (chunk["section_path"], chunk["page"]) == ("page 1", 1)
+    assert chunk["text"] == "Synthetic test manual\nFuel policy applies to every flight."
     api_calls = [r for r in fake_api.requests if r.url.host == "api"]
     assert all(r.headers["authorization"] == f"Bearer {TOKEN}" for r in api_calls)
     [s3_call] = [r for r in fake_api.requests if r.url.host == "bucket.s3.test"]
@@ -78,6 +95,40 @@ def test_duplicate_delivery_of_a_finished_job_stops_quietly(fake_api):
 
     assert fake_api.reported() == ["processing"]  # asked once, got "ready", stopped
     assert not any(r.url.host == "bucket.s3.test" for r in fake_api.requests)
+
+
+def test_a_docx_is_parsed_with_its_section_paths(fake_api, docx_builder):
+    doc = docx_builder()
+    outline = doc.numbered_list(start=1)
+    doc.paragraph("Operating Procedures", outline, 0)
+    doc.paragraph("Flight Procedures", outline, 1)
+    doc.paragraph("Fuel policy.", outline, 2)
+    fake_api.file = doc.bytes()
+
+    run_job(ingest_job())
+
+    assert [(c["section_path"], c["context"]) for c in fake_api.chunks] == [
+        ("1.1.a", "1 Operating Procedures > 1.1 Flight Procedures")
+    ]
+    assert fake_api.status == "ready"
+
+
+def test_chunks_answered_with_a_final_status_stop_the_job(fake_api):
+    fake_api.finish_while_chunking = True
+
+    run_job(ingest_job())  # no error: the message is deleted
+
+    assert fake_api.reported() == ["processing"]  # never reports ready itself
+    assert fake_api.chunks == []
+
+
+def test_a_file_that_is_neither_pdf_nor_docx_fails(fake_api):
+    fake_api.file = b"plain text"
+
+    with pytest.raises(JobFailed) as excinfo:
+        run_job(ingest_job())
+
+    assert excinfo.value.error_code == "unsupported_file"
 
 
 def test_download_failure_raises_with_its_error_code(fake_api):

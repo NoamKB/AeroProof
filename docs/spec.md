@@ -62,13 +62,13 @@ The frontend calls only compliance-api, which stores data and queues jobs. ai-wo
 | compliance-api | Auth, requirements, documents, runs, findings, review, export. **Retrieval module** (hybrid search, the only component that calls the embedding model) | DB, S3 bucket, SQS producer |
 | ai-worker | Stateless SQS consumer: document parsing and chunking, planning call, assessment agent | nothing; reads and writes only through compliance-api |
 
-**AI proposes, the API decides.** The worker has no DB or S3 credentials (files come via presigned URLs); in the MVP this is enforced by code and configuration, not IAM, because both containers share the EC2 role (accepted limitation, decisions R11). Its endpoints: `GET /internal/documents/{id}/download-url`, `PUT /internal/documents/{id}/status`, `POST /internal/search`, `GET /internal/chunks/{id}/section`, `GET /internal/sections/resolve?ref=&from=`, `PUT /internal/runs/{id}/plan`, `POST /internal/run-items/{id}/finding`. Full contract: `docs/api.md`.
+**AI proposes, the API decides.** The worker has no DB or S3 credentials (files come via presigned URLs); in the MVP this is enforced by code and configuration, not IAM, because both containers share the EC2 role (accepted limitation, decisions R11). Its endpoints: `GET /internal/documents/{id}/download-url`, `PUT /internal/documents/{id}/status`, `PUT /internal/documents/{id}/chunks`, `POST /internal/search`, `GET /internal/chunks/{id}/section`, `GET /internal/sections/resolve?ref=&from=`, `PUT /internal/runs/{id}/plan`, `POST /internal/run-items/{id}/finding`. Full contract: `docs/api.md`.
 
 ## 5. AI pipeline: ingestion → planning → assessment
 
 Three stages, each an ai-worker job taken from the SQS queue. The LLM proposes; compliance-api verifies quotes and computes each status; a person approves the plan and reviews every finding (§3).
 
-**① Ingestion: make manuals searchable.** Parse PDF/DOCX (rebuilding Word's automatic numbering, which is not in the paragraph text) → split by section structure, keeping the full section path (e.g., `OM-A 8.3.n`) and, for PDFs, the page per chunk → the API embeds the chunks (OpenAI `text-embedding-3-large`, 1536 dims) and indexes them for vector and keyword search.
+**① Ingestion: make manuals searchable.** Parse PDF/DOCX (rebuilding Word's automatic numbering, which is not in the paragraph text) → split by section structure (one chunk per item such as `OM-A 8.3.b`, decisions A17), keeping the full section path (e.g., `OM-A 8.3.n`) and, for PDFs, the page per chunk → the API embeds the chunks (OpenAI `text-embedding-3-large`, 1536 dims) and indexes them for vector and keyword search.
 
 **② Planning: what to check (one LLM call, not an agent).** Input: the request + the requirement library (~40 items). Output: `[{requirement_id, include, reason}]`, biased toward inclusion, plus nearest excluded items. It pre-fills the checklist the user edits and approves (or picks by hand).
 
@@ -76,7 +76,7 @@ Three stages, each an ai-worker job taken from the SQS queue. The LLM proposes; 
 
 | Tool | Returns | Used to |
 |---|---|---|
-| `search(query)` | Top chunks from hybrid search over all manuals (pgvector + Postgres full-text, `simple` config, no Hebrew stemmer, merged by Reciprocal Rank Fusion) | Find evidence, in Hebrew or English |
+| `search(query)` | Top chunks from hybrid search over all manuals (pgvector + Postgres full-text, `english` config, any word may match; merged by Reciprocal Rank Fusion). Full-text does not translate: the agent searches in the manuals' language (decisions A18) | Find evidence, in Hebrew or English |
 | `read_section(chunk_id)` | The full section around a chunk | Check conditions and exceptions before labeling a contradiction |
 | `follow_reference(ref)` | The section or nested item an explicit reference points to (`Part A 8.3.n`, `OM-B 2.1`), in the same or another manual, or not found | Follow cross-references instead of guessing a search |
 
@@ -127,6 +127,7 @@ finalize → rationale + suggested fix → POST finding · compliance-api: verif
 | Job error or timeout (ingest, plan, assess) | SQS retries. On the 3rd receive the worker reports the failure to compliance-api, then the message goes to the DLQ (alarm). Ingest → document `failed`. Plan → empty checklist, the user picks by hand. Assess → item `failed`, run completes with "n failed", item retryable from the UI |
 | Model output fails schema | One repair attempt, then failed without retry, as above (`invalid_model_output`) |
 | PDF has no extractable text (scanned) | Document `failed: no_extractable_text` |
+| DOCX without a numbered Word outline (typed section numbers) | Document `failed: no_numbered_outline` (decisions D7) |
 | Same file uploaded twice | sha256 match → 409 with the existing document ID; if that document `failed`, it is re-queued instead (202, same ID) |
 
 ## 7. Data model
@@ -146,7 +147,7 @@ erDiagram
 |---|---|
 | REQUIREMENT | id, ref (e.g., chapter/section), topic, text, language |
 | DOCUMENT | id, title, doc_type (OM-A, OM-D, QA…), language, s3_key, sha256, status |
-| CHUNK | id, document_id, section_path, page (PDF only; null for DOCX), text, embedding `vector(1536)`, tsv |
+| CHUNK | id, document_id, seq, section_path, paths (every path inside it), context (manual > chapter > section), page (PDF only; null for DOCX), text, embedding `vector(1536)`, tsv |
 | RUN | id, request_text, status (`planning / plan_ready / running / completed`), created_by |
 | RUN_ITEM | id, run_id, requirement_id, included, planner_reason, job_status, attempts |
 | FINDING | id, run_item_id (unique), ai_status, obligations jsonb (labels, quotes, queries tried), rationale, suggested_fix, model, prompt_version, trace_id, review_status (`pending / accepted / changed / rejected`), final_status, note |

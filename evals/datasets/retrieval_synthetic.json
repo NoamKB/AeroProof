@@ -1,0 +1,13 @@
+[
+  {"query": "final reserve fuel 30 minutes holding", "expected": "OM-A 2.1.a"},
+  {"query": "contingency fuel as a percentage of trip fuel", "expected": "OM-A 2.1.a"},
+  {"query": "who may use night vision goggles", "expected": "OM-A 2.2.a"},
+  {"query": "initial NVG training ground school hours", "expected": "OM-D 3.2.a"},
+  {"query": "how many simulator sessions per year", "expected": "OM-D 3.1.a"},
+  {"query": "how long are journey logs kept", "expected": "OM-A 3.1.a"},
+  {"query": "take-off with RVR below 400 m", "expected": "OM-A 2.3.a"},
+  {"query": "who approves amendments to the manual", "expected": "OM-A 0.1.a"},
+  {"query": "accountable manager responsibility for financing operations", "expected": "OM-A 1.1.a"},
+  {"query": "כמה זמן שומרים יומני מסע לאחר הטיסה", "expected": "OM-A 3.1.a"},
+  {"query": "how often is CRM training given", "expected": "OM-D 3.3.a"}
+]

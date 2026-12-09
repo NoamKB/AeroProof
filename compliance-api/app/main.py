@@ -6,12 +6,13 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.auth import router as auth_router
-from app.config import check_auth_settings, get_settings
+from app.config import check_required_settings, get_settings
 from app.documents import router as documents_router
 from app.errors import register_error_handlers
 from app.health import router as health_router
 from app.internal import router as internal_router
 from app.requirements import router as requirements_router
+from app.retrieval import chunks, search, sections
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
@@ -19,7 +20,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Fail at startup, not at the first login: the deploy's health check then fails visibly
-    check_auth_settings(get_settings())
+    check_required_settings(get_settings())
     yield
 
 
@@ -30,3 +31,6 @@ app.include_router(auth_router)
 app.include_router(requirements_router)
 app.include_router(documents_router)
 app.include_router(internal_router)
+app.include_router(chunks.router)
+app.include_router(search.router)
+app.include_router(sections.router)
