@@ -212,9 +212,9 @@ aws ssm start-session --target i-09dcdf81daba8fa24 \
   --parameters '{"portNumber":["80"],"localPortNumber":["8080"]}'
 ```
 
-**Last verified on AWS (2026-12-09, by hand):** login, JWT authorization in Swagger UI and authenticated GET
-requests. The upload-to-worker part below (upload → `ready`, worker log) has run only on the local stack (§6),
-not yet on AWS: it is checked in M3, with real ingestion of the synthetic manuals.
+**Last verified on AWS (2026-12-09):** everything in this section: login, JWT authorization in Swagger UI,
+authenticated GET requests, and (version `67fe8d0`) both synthetic manuals uploaded → `ready` with 12 + 6
+chunks and real embeddings, the search below answering `('OM-D', '3.2.a', 1, 1)` first, DLQ 0.
 
 **In a browser (Swagger UI):** open `http://localhost:8080/docs`. Run `POST /auth/login` with *Try it out*, copy
 `access_token` from the answer, click *Authorize* and paste it (the token only, without `Bearer`). Every request
