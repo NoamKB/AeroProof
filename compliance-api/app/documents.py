@@ -77,6 +77,21 @@ def enqueue_ingest(session: Session, document: Document) -> None:
         ) from None
 
 
+def store_file(session: Session, document: Document, content: bytes) -> None:
+    """Put the file in S3 under the document's key. On failure: roll back, 503."""
+    try:
+        s3_client().put_object(
+            Bucket=get_settings().s3_bucket,
+            Key=document.s3_key,
+            Body=content,
+            ContentType=CONTENT_TYPES[Path(document.s3_key).suffix],
+        )
+    except AWS_ERRORS:
+        logger.exception("could not store file in S3 sha256=%s", document.sha256)
+        session.rollback()  # no new row without its file
+        raise ApiError(503, "service_unavailable", "Could not store the file; try again") from None
+
+
 @router.post("/documents", status_code=202, response_model=DocumentOut)
 def upload_document(
     file: UploadFile,
@@ -102,6 +117,7 @@ def upload_document(
     if existing is not None:
         if existing.status != "failed":
             raise duplicate(existing)
+        store_file(session, existing, content)  # again: the retry must not depend on the old copy
         existing.status, existing.error_code = "queued", None
         session.commit()
         logger.info("failed document re-queued document_id=%s", existing.id)
@@ -123,17 +139,7 @@ def upload_document(
         session.rollback()
         raise duplicate(find_by_sha256(session, sha256)) from None
 
-    try:
-        s3_client().put_object(
-            Bucket=get_settings().s3_bucket,
-            Key=document.s3_key,
-            Body=content,
-            ContentType=CONTENT_TYPES[suffix],
-        )
-    except AWS_ERRORS:
-        logger.exception("could not store file in S3 sha256=%s", sha256)
-        session.rollback()  # no row without its file
-        raise ApiError(503, "service_unavailable", "Could not store the file; try again") from None
+    store_file(session, document, content)
 
     # Commit before sending the job: the worker must find the row when the message arrives
     session.commit()

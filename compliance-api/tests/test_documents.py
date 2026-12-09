@@ -74,6 +74,9 @@ def test_queue_failure_marks_failed_and_reupload_retries_with_same_id(api, aws):
     document_id = response.json()["error"]["details"]["document_id"]
     assert api.get(f"/documents/{document_id}").json()["error_code"] == "enqueue_failed"
 
+    key = f"documents/{hashlib.sha256(PDF).hexdigest()}.pdf"
+    aws["s3"].delete_object(Bucket=aws["bucket"], Key=key)  # even if the stored copy is gone
+
     retry = upload(api)  # same file, queue working again (R18)
 
     assert retry.status_code == 202
@@ -81,6 +84,7 @@ def test_queue_failure_marks_failed_and_reupload_retries_with_same_id(api, aws):
     assert retry.json()["status"] == "queued"
     assert retry.json()["error_code"] is None
     assert [job["payload"] for job in queued_jobs(aws)] == [{"document_id": document_id}]
+    assert aws["s3"].get_object(Bucket=aws["bucket"], Key=key)["Body"].read() == PDF
 
 
 def test_storage_failure_leaves_no_document(api, aws):
