@@ -35,7 +35,8 @@ updated (decisions D5). Language is detected from the text: any Hebrew letter �
 even two uploads at once; the row gets its ID) → put the file in S3 → commit → send the ingest job to SQS.
 - S3 fails → roll back, 503.
 - SQS fails after the commit → the document becomes `failed` (`error_code: enqueue_failed`), 503.
-- Same file again: existing document `failed` → reset to `queued`, new job, 202 with the same ID; otherwise 409.
+- Same file again: existing document `failed` → the file is stored again, the document reset to `queued`, new job,
+  202 with the same ID; otherwise 409.
 
 **Document status (#8).** Only the worker moves a document forward; the API sets `queued` at upload.
 
