@@ -80,17 +80,27 @@ mv .env.new .env
 umask 022
 log ".env written (keys: $(cut -d= -f1 .env | tr '\n' ' '))"
 
-# 3. Pull and start the new images
+# 3. Pull the new images
 aws ecr get-login-password --region "$REGION" \
   | docker login --username AWS --password-stdin "$REGISTRY" > /dev/null
 docker compose pull --quiet
+
+# 4. Database migrations, with the new API image, before the new containers start.
+#    A one-off container (--rm, no published ports) next to the running old version. If a
+#    migration fails, the deploy stops here and the old containers keep running. So a migration
+#    must also work with the old code for those few seconds (add columns/tables; never rename or
+#    drop in the same deploy).
+log "migrating database"
+docker compose run --rm --no-deps compliance-api alembic upgrade head
+
+# 5. Start the new images
 docker compose up -d --remove-orphans
 
-# 4. Both services run this commit (ai-worker's port is reachable from the instance only)
+# 6. Both services run this commit (ai-worker's port is reachable from the instance only)
 wait_for_version compliance-api "http://127.0.0.1:$(env_value API_PORT)/health"
 wait_for_version ai-worker "http://127.0.0.1:8001/health"
 
-# 5. Smoke test: one ping job through the real queue (sent with the instance role)
+# 7. Smoke test: one ping job through the real queue (sent with the instance role)
 aws sqs send-message --region "$REGION" --queue-url "$(env_value SQS_QUEUE_URL)" \
   --message-body "{\"job_type\":\"ping\",\"job_id\":\"${SMOKE_JOB_ID}\",\"payload\":{}}" \
   --query MessageId --output text > /dev/null
@@ -109,7 +119,7 @@ done
 smoke_processed || { log "smoke job not processed within ${SMOKE_TIMEOUT_SECONDS}s"; false; }
 log "smoke job processed"
 
-# 6. Free disk space: remove images no container uses (previous commits)
+# 8. Free disk space: remove images no container uses (previous commits)
 docker image prune -af > /dev/null
 
 log "deployed $SHA"
