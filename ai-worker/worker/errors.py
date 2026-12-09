@@ -1,7 +1,7 @@
-"""Error envelope: every non-2xx response is {error: {code, message, request_id}} (spec §6).
+"""Errors: the HTTP error envelope for /health, and JobFailed for jobs.
 
-Same shape as compliance-api/app/errors.py. Copied, not shared: the services are deployed
-separately and share no code package.
+The envelope is {error: {code, message, request_id}} (spec §6), the same shape as
+compliance-api/app/errors.py. Copied, not shared: the services share no code package.
 """
 
 import uuid
@@ -18,3 +18,14 @@ def error_response(request: Request, status_code: int, code: str, message: str) 
         content={"error": {"code": code, "message": message, "request_id": request_id}},
         headers={"X-Request-ID": request_id},
     )
+
+
+class JobFailed(Exception):
+    """The job could not be done. The message stays in the queue (retry, then the DLQ).
+
+    error_code is what the API stores if this was the last attempt (e.g. download_failed).
+    """
+
+    def __init__(self, message: str, error_code: str = "job_failed"):
+        super().__init__(message)
+        self.error_code = error_code

@@ -15,6 +15,8 @@ from worker.consumer import run_consumer
 from worker.errors import error_response
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+# httpx2 logs every request URL at INFO, and a presigned URL grants access to a file
+logging.getLogger("httpx2").setLevel(logging.WARNING)
 
 SHUTDOWN_WAIT_SECONDS = 25  # a long poll lasts up to 20 s; the loop checks the stop flag after it
 
