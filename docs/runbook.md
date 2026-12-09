@@ -129,7 +129,7 @@ matters only if nothing deploys for two weeks.
 2. **About 30 minutes before**, after the budget keeper's last stop (demo at 17:00 → after 16:00): run section 3
    and wait for green.
 3. Run 1a (right SHA) and the DLQ check in 2a (0).
-4. Plain HTTP: no real manuals on the deployed system until HTTPS is in place (`docs/decisions.md`, Open).
+4. Plain HTTP: no real manuals on the deployed system until HTTPS is in place (`docs/decisions.md`, R16).
 
 From M9 on, a scripted demo smoke test replaces step 2.
 
@@ -138,15 +138,25 @@ From M9 on, a scripted demo smoke test replaces step 2.
 ## 6. Local stack (no AWS)
 
 ```bash
-# Build both images and start everything: Postgres + pgvector, fake AWS (moto), the API and the worker
-docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
+dc() { docker compose -f docker-compose.yml -f docker-compose.local.yml "$@"; }  # shorthand
 
-# In a second terminal:
+dc build                                                        # build both images
+dc up -d --wait db                                              # start Postgres + pgvector first
+dc run --rm --no-deps compliance-api alembic upgrade head       # create / update the tables
+dc up -d                                                        # moto, the API and the worker
+
 curl -sS localhost:8000/health   # API
 curl -sS localhost:8001/health   # worker
 
+# Log in (local fake account: reviewer / aeroproof-dev) and keep the token for the next calls
+TOKEN=$(curl -sS -X POST localhost:8000/auth/login -H 'Content-Type: application/json' \
+  -d '{"username":"reviewer","password":"aeroproof-dev"}' | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])')
+curl -sS -H "Authorization: Bearer $TOKEN" localhost:8000/documents
+
+dc logs -f ai-worker   # follow the worker (Ctrl-C to stop following)
+
 # Stop everything. The local database is kept; adding -v would delete it too
-docker compose -f docker-compose.yml -f docker-compose.local.yml down
+dc down
 ```
 
 Tests, the same as CI runs them. Run each line from the repo root. use (command) for a subshell:
@@ -155,3 +165,59 @@ Tests, the same as CI runs them. Run each line from the repo root. use (command)
 (cd compliance-api && uv run pytest)   # API tests
 (cd ai-worker && uv run pytest)        # worker tests
 ```
+
+---
+
+## 7. Authenticated testing on AWS (through an SSM tunnel)
+
+Login and uploads never travel over the public plain-HTTP address (decisions R16). An SSM tunnel
+forwards a port on your Mac to port 80 on the server, inside the encrypted SSM connection.
+Use synthetic files and the throwaway reviewer password only.
+
+**Once:** install the Session Manager plugin, which the tunnel needs.
+
+```bash
+brew install --cask session-manager-plugin
+session-manager-plugin --version
+```
+
+**Terminal 1: open the tunnel** (the server must be running: section 3 if not). Leave it open.
+
+```bash
+aws ssm start-session --target i-09dcdf81daba8fa24 \
+  --document-name AWS-StartPortForwardingSession \
+  --parameters '{"portNumber":["80"],"localPortNumber":["8080"]}'
+```
+
+**Terminal 2: the M2 flow.** `localhost:8080` is now the server's API.
+
+```bash
+API=http://localhost:8080
+curl -sS $API/health                                  # same answer as the public URL
+
+# Log in: the password is typed hidden and is not kept in shell history
+read -s "PW?Reviewer password: "; echo               # zsh; in bash: read -s -p "..." PW
+TOKEN=$(curl -sS -X POST $API/auth/login -H 'Content-Type: application/json' \
+  -d "{\"username\":\"reviewer\",\"password\":\"$PW\"}" | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])')
+unset PW
+AUTH="Authorization: Bearer $TOKEN"
+
+# Synthetic test files (refs prefixed TEST- so they can never clash with the real library)
+printf 'ref,topic,text\nTEST-1,Test,Synthetic requirement for the deploy check.\n' > /tmp/aeroproof-test.csv
+printf '%%PDF-1.7 synthetic AeroProof deploy check %s' "$(date +%s)" > /tmp/aeroproof-test.pdf
+
+curl -sS -H "$AUTH" -F file=@/tmp/aeroproof-test.csv $API/requirements/import            # created / skipped
+curl -sS -H "$AUTH" -F file=@/tmp/aeroproof-test.pdf -F doc_type=TEST $API/documents     # 202, status queued
+curl -sS -H "$AUTH" $API/documents                                                        # a few seconds later: ready
+```
+
+- **Good:** import answers `{"total":1,"created":1,...}` (`skipped` on later runs); the upload answers 202
+  with `"status":"queued"`; the document list then shows it `ready`.
+- **Then:** 2b shows the worker log (`job received ... ingest_document`, `downloaded bytes=...`), and the
+  DLQ check in 2a is 0.
+- **Stuck in `queued`:** the worker is not consuming (2b). **`failed`:** its `error_code` says where.
+- Each run adds a test document to the deployed database (the PDF differs every time). Fine until the
+  demo; clearing test data is part of demo preparation (M9).
+
+Close the tunnel with Ctrl-C in terminal 1.
+

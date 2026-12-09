@@ -10,17 +10,19 @@ import threading
 import boto3
 
 from worker.config import get_settings
-from worker.jobs import run_job
+from worker.jobs import report_final_failure, run_job
 
 logger = logging.getLogger(__name__)
 
 WAIT_TIME_SECONDS = 20  # long polling: wait up to 20 s for a message instead of polling in a loop
 MAX_MESSAGES = 1  # one job at a time
 RETRY_AFTER_ERROR_SECONDS = 5
+MAX_RECEIVES = 3  # must match the queue's redrive policy (maxReceiveCount, infra/README.md)
+RETRY_DELAY_SECONDS = 30  # retry n waits n x 30 s (decisions R15)
 
 
 # ---------------------------------------------------------------------------------------------
-# Owner: poll_once and handle_message. The contract is below and in tests/test_consumer.py.
+# poll_once and handle_message: the contract is below and in tests/test_consumer.py.
 # ---------------------------------------------------------------------------------------------
 
 
@@ -57,16 +59,15 @@ def handle_message(sqs, queue_url: str, message: dict) -> None:
     `message` is one item of the receive response's "Messages" list: it has "Body",
     "ReceiptHandle" and "Attributes".
 
-    - Log the job_id, job_type and receive count.
-    - Parse the body as JSON and run the job with run_job(job).
     - Success: delete the message, so SQS never delivers it again.
-    - Any failure (body is not JSON, the job raised): log it, do NOT delete, and make the message
-      visible again immediately (visibility timeout 0), so the retry happens now rather than
-      when the queue's 15-minute visibility timeout runs out. After 3 receives, SQS moves it
-      to the DLQ.
+    - Failure (body is not JSON, the job raised): do NOT delete. Retry after a growing delay
+      (decisions R15: 30 s, then 60 s) by setting the message's visibility timeout.
+    - Failure on the last attempt (receive MAX_RECEIVES): report it to the API first, then make
+      the message visible at once: on the next receive SQS moves it to the DLQ.
     """
     receipt_handle = message["ReceiptHandle"]  # the token SQS needs for this receive
-    receive_count = message["Attributes"].get("ApproximateReceiveCount", "?")
+    receive_count = int(message["Attributes"].get("ApproximateReceiveCount", "1"))
+    job = None
 
     try:
         job = json.loads(message["Body"])  # Body: a JSON string → dict
@@ -77,12 +78,19 @@ def handle_message(sqs, queue_url: str, message: dict) -> None:
             receive_count,
         )
         run_job(job)
-    except Exception:
+    except Exception as exc:
+        last_attempt = receive_count >= MAX_RECEIVES
         logger.exception(
-            "job failed message_id=%s receive_count=%s", message["MessageId"], receive_count
+            "job failed message_id=%s receive_count=%s last_attempt=%s",
+            message["MessageId"],
+            receive_count,
+            last_attempt,
         )
+        if last_attempt and isinstance(job, dict):
+            report_final_failure(job, exc)
+        delay = 0 if last_attempt else RETRY_DELAY_SECONDS * receive_count
         sqs.change_message_visibility(
-            QueueUrl=queue_url, ReceiptHandle=receipt_handle, VisibilityTimeout=0
+            QueueUrl=queue_url, ReceiptHandle=receipt_handle, VisibilityTimeout=delay
         )
     else:
         sqs.delete_message(QueueUrl=queue_url, ReceiptHandle=receipt_handle)
@@ -96,8 +104,9 @@ def handle_message(sqs, queue_url: str, message: dict) -> None:
 def run_consumer(stop_event: threading.Event) -> None:
     """Poll until stop_event is set. The thread ending means the consumer is down (/health 503)."""
     settings = get_settings()
-    if not settings.sqs_queue_url:
-        logger.error("SQS_QUEUE_URL is not set; consumer not started")
+    if not settings.sqs_queue_url or not settings.service_token:
+        # Not started: /health answers 503, so a deploy without them fails visibly
+        logger.error("SQS_QUEUE_URL or SERVICE_TOKEN is not set; consumer not started")
         return
 
     # Credentials come from boto3's default chain: the EC2 instance role in production.

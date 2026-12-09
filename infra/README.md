@@ -759,7 +759,7 @@ instance gets its config back, and the DB password never sits in a file outside 
 |---|---|
 | Type | `SecureString`, encrypted with the AWS managed key `alias/aws/ssm` |
 | Tier | Standard (free) |
-| Keys in the value | `API_PORT`, `AWS_REGION`, `SQS_QUEUE_URL`, `S3_BUCKET`, `DATABASE_URL` (template: `.env.example`) |
+| Keys in the value | `API_PORT`, `AWS_REGION`, `SQS_QUEUE_URL`, `S3_BUCKET`, `DATABASE_URL`; from M2: `JWT_SECRET`, `REVIEWER_USERNAME`, `REVIEWER_PASSWORD_HASH`, `SERVICE_TOKEN` (template: `.env.example`). The API refuses to start without the auth keys |
 | Not in the value | `IMAGE_REGISTRY`, `IMAGE_TAG`: CD sets them on each deploy |
 | Who can read it | the EC2 role (scoped to `/aeroproof/prod/*`, see the role section), and anyone with administrator access to the shared account |
 
@@ -793,6 +793,47 @@ rm -f "$ENV_FILE"; unset DB_PASSWORD
 To change a value later: write the new full content the same way and run `put-parameter` with
 `--overwrite` instead of `--tags` (tags can be set only at creation). The next deploy picks it up.
 
+**Adding keys without retyping the others** (M2: the four auth keys, 2026-12-09). Run in zsh from the
+repo root. Every secret goes from a command into a private temporary file; none is printed or kept
+in shell history.
+
+```bash
+export AWS_REGION=eu-north-1
+umask 077                       # files created from now on: readable by you only
+WORK=$(mktemp -d)               # private temporary folder
+
+# 1. The current value, decrypted into a file (not printed). Check the key names only
+aws ssm get-parameter --name /aeroproof/prod/env --with-decryption \
+  --query Parameter.Value --output text > "$WORK/env"
+[ -n "$(tail -c1 "$WORK/env")" ] && echo >> "$WORK/env"   # make sure it ends with a newline
+cut -d= -f1 "$WORK/env"         # expect: API_PORT AWS_REGION SQS_QUEUE_URL S3_BUCKET DATABASE_URL
+
+# 2. Throwaway reviewer password → scrypt hash (asked twice, not echoed). Keep the password
+#    in your password manager: you need it to log in
+REVIEWER_HASH=$(cd compliance-api && uv run python -m app.auth hash-password)
+
+# 3. Append the four keys; the two random secrets are generated inside the command
+{
+  echo "JWT_SECRET=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+  echo "REVIEWER_USERNAME=reviewer"
+  echo "REVIEWER_PASSWORD_HASH=$REVIEWER_HASH"
+  echo "SERVICE_TOKEN=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+} >> "$WORK/env"
+cut -d= -f1 "$WORK/env"         # expect the 5 keys above + the 4 new ones, once each
+
+# 4. Write the whole value back as a new version (same type and key; tags are kept)
+aws ssm put-parameter --name /aeroproof/prod/env --type SecureString --overwrite \
+  --description "AeroProof production .env (written to /opt/aeroproof/.env by CD)" \
+  --value "file://$WORK/env" --query Version --output text
+
+# 5. Clean up
+rm -rf "$WORK"; unset REVIEWER_HASH
+```
+
+Running containers are not affected: the next deploy writes the new `.env`. Undo: every version is
+kept; `aws ssm get-parameter --name /aeroproof/prod/env:<version> --with-decryption` reads an
+older one, to write back the same way.
+
 **Verification** (metadata only, nothing decrypted):
 
 ```bash
@@ -803,6 +844,8 @@ aws ssm list-tags-for-resource --resource-type Parameter --resource-id /aeroproo
 ```
 
 Expected: `/aeroproof/prod/env  SecureString  alias/aws/ssm  <version>  Standard`; both tags.
+Key names only (values stay hidden):
+`aws ssm get-parameter --name /aeroproof/prod/env --with-decryption --query Parameter.Value --output text | cut -d= -f1`.
 That the content is correct is shown by the pgvector check in the EC2 section (it logs in with it).
 
 ---

@@ -38,10 +38,10 @@ queue_url = sqs.create_queue(
 )["QueueUrl"]
 
 bucket = os.environ["S3_BUCKET"]
-s3.create_bucket(
-    Bucket=bucket,
-    CreateBucketConfiguration={"LocationConstraint": region},
-)
+try:
+    s3.create_bucket(Bucket=bucket, CreateBucketConfiguration={"LocationConstraint": region})
+except s3.exceptions.BucketAlreadyOwnedByYou:
+    pass  # aws-init ran again while moto kept running (create_queue is already repeat-safe)
 
 print(f"queue:  {queue_url}")
 print(f"dlq:    {dlq_url}")

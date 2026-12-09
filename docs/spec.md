@@ -62,7 +62,7 @@ The frontend calls only compliance-api, which stores data and queues jobs. ai-wo
 | compliance-api | Auth, requirements, documents, runs, findings, review, export. **Retrieval module** (hybrid search, the only component that calls the embedding model) | DB, S3 bucket, SQS producer |
 | ai-worker | Stateless SQS consumer: document parsing and chunking, planning call, assessment agent | nothing; reads and writes only through compliance-api |
 
-**AI proposes, the API decides.** The worker has no DB or S3 credentials (files come via presigned URLs); in the MVP this is enforced by code and configuration, not IAM, because both containers share the EC2 role (accepted limitation, decisions R11). Its endpoints: `POST /internal/search`, `GET /internal/chunks/{id}/section`, `GET /internal/sections/resolve?ref=&from=`, `PUT /internal/runs/{id}/plan`, `POST /internal/run-items/{id}/finding`.
+**AI proposes, the API decides.** The worker has no DB or S3 credentials (files come via presigned URLs); in the MVP this is enforced by code and configuration, not IAM, because both containers share the EC2 role (accepted limitation, decisions R11). Its endpoints: `GET /internal/documents/{id}/download-url`, `PUT /internal/documents/{id}/status`, `POST /internal/search`, `GET /internal/chunks/{id}/section`, `GET /internal/sections/resolve?ref=&from=`, `PUT /internal/runs/{id}/plan`, `POST /internal/run-items/{id}/finding`. Full contract: `docs/api.md`.
 
 ## 5. AI pipeline: ingestion → planning → assessment
 
@@ -116,7 +116,7 @@ finalize → rationale + suggested fix → POST finding · compliance-api: verif
 |---|---|
 | Reliability | The UI never waits on an LLM. Jobs are idempotent (finding upserted per run item), so redelivery creates no duplicate |
 | Traceability | Each finding stores model, prompt version, chunk IDs and Langfuse trace ID |
-| Errors | Every non-2xx returns `{error: {code, message, request_id}}` |
+| Errors | Every non-2xx returns `{error: {code, message, request_id}}`, plus an optional `details` object when the client needs data (e.g. the existing document ID) |
 | Security | Private S3, IAM instance role (no AWS keys on the box), GitHub → AWS through OIDC (no stored keys), service token between services, secrets in SSM Parameter Store, written to the instance at deploy |
 | Cost | Tool-call cap per requirement, provider budget limits, login before any token spend. Estimate ≈ $5 per 15-requirement run on Opus 5.5 |
 
@@ -127,7 +127,7 @@ finalize → rationale + suggested fix → POST finding · compliance-api: verif
 | Job error or timeout (ingest, plan, assess) | SQS retries. On the 3rd receive the worker reports the failure to compliance-api, then the message goes to the DLQ (alarm). Ingest → document `failed`. Plan → empty checklist, the user picks by hand. Assess → item `failed`, run completes with "n failed", item retryable from the UI |
 | Model output fails schema | One repair attempt, then failed without retry, as above (`invalid_model_output`) |
 | PDF has no extractable text (scanned) | Document `failed: no_extractable_text` |
-| Same file uploaded twice | sha256 match → 409 with the existing document ID |
+| Same file uploaded twice | sha256 match → 409 with the existing document ID; if that document `failed`, it is re-queued instead (202, same ID) |
 
 ## 7. Data model
 

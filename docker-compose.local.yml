@@ -45,6 +45,11 @@ services:
     environment:
       <<: *fake-aws
       DATABASE_URL: postgresql+psycopg://aeroproof:aeroproof@db:5432/aeroproof
+      # Local login: reviewer / aeroproof-dev. Fake values, never used outside this file
+      JWT_SECRET: local-dev-jwt-secret-not-a-real-secret
+      REVIEWER_USERNAME: reviewer
+      REVIEWER_PASSWORD_HASH: "scrypt:46e900049e3bca307dbf5ad81d93d20a:1b74e584e43270ef97546ab25bfe90478ad2f9f8a4ddce74082195b71196f01b667b8af2e5960c482a66ac3aba9476265b496bf7e9ade10dc6b6c1bf32619b7c"
+      SERVICE_TOKEN: local-dev-service-token
     depends_on:
       db:
         condition: service_healthy
@@ -56,6 +61,7 @@ services:
       context: ./ai-worker
     environment:
       <<: *fake-aws
+      SERVICE_TOKEN: local-dev-service-token  # same fake value as compliance-api
     depends_on:
       aws-init:
         condition: service_completed_successfully

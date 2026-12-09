@@ -21,6 +21,9 @@ RUN uv sync --locked --no-dev --no-cache
 ENV PATH="/srv/.venv/bin:$PATH"
 
 COPY app ./app
+# Migrations ship in the image: the deploy runs `alembic upgrade head` with it before starting the API
+COPY alembic.ini ./
+COPY migrations ./migrations
 
 # The commit this image was built from (CD passes --build-arg GIT_SHA=...)
 ARG GIT_SHA=dev

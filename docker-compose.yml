@@ -22,6 +22,7 @@ services:
       API_BASE_URL: http://compliance-api:8000  # the service name is its hostname inside compose
       AWS_REGION: ${AWS_REGION:-}
       SQS_QUEUE_URL: ${SQS_QUEUE_URL:-}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:-}  # for /internal/* on compliance-api
     ports:
       - "127.0.0.1:8001:8001"  # /health for the deploy check only; not reachable from outside
     # docker stop: the consumer finishes its current long poll (up to 20 s) before exiting
