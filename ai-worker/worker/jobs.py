@@ -2,7 +2,8 @@
 
 Job message body (JSON): {"job_type": "...", "job_id": "<id>", "payload": {...}}
 - ping: tests the pipeline (CD smoke test).
-- ingest_document: M2 fetches the file and reports the status; M3 adds parsing and chunking.
+- ingest_document: fetch the file, parse and chunk it, send the chunks to the API (which embeds
+  and stores them), report the status (M2 + M3).
 Later milestones add plan_run and assess_requirement.
 
 Delivery is at-least-once: every job must be safe to run twice.
@@ -12,6 +13,10 @@ import logging
 
 from worker import api
 from worker.errors import JobFailed
+from worker.ingest import Block
+from worker.ingest.chunker import chunk_blocks
+from worker.ingest.docx_parser import parse_docx
+from worker.ingest.pdf_parser import parse_pdf
 
 logger = logging.getLogger(__name__)
 
@@ -46,9 +51,29 @@ def ingest_document(document_id: int) -> None:
 
     content = api.download(api.get_download_url(document_id))
     logger.info("document_id=%s downloaded bytes=%s", document_id, len(content))
-    # M3: parse and chunk `content`, send the chunks to the API, then report ready
 
+    blocks = parse(content)
+    chunks = chunk_blocks(blocks)
+    if not chunks:  # e.g. only headings after the front matter
+        raise JobFailed("no text to index", "no_extractable_text")
+    logger.info("document_id=%s blocks=%s chunks=%s", document_id, len(blocks), len(chunks))
+
+    stored = api.put_chunks(document_id, chunks)
+    if stored["status"] != "processing":
+        logger.info(
+            "document_id=%s is already %s; chunks not stored", document_id, stored["status"]
+        )
+        return
     api.report_document_status(document_id, "ready")
+
+
+def parse(content: bytes) -> list[Block]:
+    """By the file's first bytes, not its name: the API accepted only .pdf and .docx."""
+    if content.startswith(b"%PDF"):
+        return parse_pdf(content)
+    if content.startswith(b"PK"):  # a DOCX is a ZIP archive
+        return parse_docx(content)
+    raise JobFailed("neither a PDF nor a DOCX", "unsupported_file")
 
 
 def report_final_failure(job: dict, exc: Exception) -> None:

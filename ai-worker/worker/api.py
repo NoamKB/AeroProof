@@ -4,15 +4,18 @@ The worker's only way to data (spec §4): no DB, no S3 credentials. Every failur
 JobFailed, so the consumer retries the job.
 """
 
+from dataclasses import asdict
 from functools import lru_cache
 
 import httpx2
 
 from worker.config import get_settings
 from worker.errors import JobFailed
+from worker.ingest.chunker import Chunk
 
 API_TIMEOUT_SECONDS = 10
 DOWNLOAD_TIMEOUT_SECONDS = 60  # a 20 MB manual
+CHUNKS_TIMEOUT_SECONDS = 300  # the API embeds every chunk before answering (a few batches)
 
 
 @lru_cache
@@ -48,6 +51,15 @@ def report_document_status(document_id: int, status: str, error_code: str | None
     """PUT the new status; returns the status the API has now stored (api.md #8)."""
     body = {"status": status, "error_code": error_code}
     return call_api("PUT", f"/internal/documents/{document_id}/status", json=body)["status"]
+
+
+def put_chunks(document_id: int, chunks: list[Chunk]) -> dict:
+    """PUT all chunks of a document; the API embeds and stores them, replacing older ones.
+    Returns {document_id, status, stored}: a status other than processing means another
+    delivery of this job already finished, and nothing was stored."""
+    body = {"chunks": [asdict(chunk) for chunk in chunks]}
+    path = f"/internal/documents/{document_id}/chunks"
+    return call_api("PUT", path, json=body, timeout=CHUNKS_TIMEOUT_SECONDS)
 
 
 def get_download_url(document_id: int) -> str:

@@ -8,6 +8,8 @@ dependencies = [
     "fastapi~=0.165",
     "httpx2~=2.18",  # calls to compliance-api and presigned S3 downloads (also TestClient)
     "pydantic-settings~=2.16",
+    "pypdf~=7.3",  # PDF text, page by page (M3)
+    "python-docx~=1.2",  # DOCX paragraphs, tables and Word numbering (M3)
     "uvicorn[standard]~=0.55",
 ]
 
