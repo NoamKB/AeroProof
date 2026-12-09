@@ -116,6 +116,8 @@ checks the public `/health`. It takes about 1 minute. Green means the deployment
 | `503 db_unavailable` | Database not `available` | 2a. If RDS is `stopped`: `aws rds start-db-instance --db-instance-identifier aeroproof-db` (takes several minutes), then 1a |
 | Old `version` in 1a | The last CD run failed or never ran | 1c, read the failed step, fix, redeploy |
 | DLQ above 0 | A job failed 3 times | 2b to read the error. Look at the message before deleting it |
+| Document stays `processing`, its job in the DLQ, worker log `could not report the failure` | The job's last attempt failed and the API was unreachable to record it. Since R20 the worker polls only while the API is ready, so this needs the API to fail *during* a job | Mark only that document `failed` through the status endpoint (an allowed step), from inside the worker container with SSM 2b: `python -c "import os, httpx2; print(httpx2.put('http://compliance-api:8000/internal/documents/<id>/status', headers={'Authorization': 'Bearer ' + os.environ['SERVICE_TOKEN']}, json={'status': 'failed', 'error_code': 'api_unreachable'}).json()['status'])"`. Upload the same file again (§7): a `failed` document is reset to `queued` with a new job. Once it is `ready`, delete only its message from the DLQ |
+| OpenAI `429 You have no credits remaining` in the API log; worker log `503 ... embeddings_unavailable`; after 3 attempts the document is `failed` with `error_code: api_error` | The OpenAI account is out of credits (the key itself is accepted) | Add credits (and keep the monthly limit, R10); recover the documents as in the row above if their jobs used all 3 attempts |
 | SSM `None` right after a start | The agent needs about a minute to connect | Wait, then repeat 2a |
 | Local containers restart with `PermissionError` on `/srv/app/...` | Files in your checkout are owner-only (`-rw-------`): `git pull` ran in a shell with `umask 077` (the SSM key procedure in `infra/README.md` sets it). The image keeps the mode, and its user cannot read them | `find . -type f -perm 600 -not -path "*/.venv/*" -not -path "./.git/*" -exec chmod go+r {} +`, then `dc build`. CI and CD build from a fresh checkout and are not affected |
 
@@ -247,7 +249,7 @@ curl -sS -H "$AUTH" $API/documents                                              
 - **Then:** 2b shows the worker log (`job received ... ingest_document`, `downloaded bytes=...`,
   `blocks=26 chunks=12` for OM-A, `blocks=14 chunks=6` for OM-D), and the DLQ check in 2a is 0.
 - **Stuck in `queued`:** the worker is not consuming (2b). **`failed`:** its `error_code` says where
-  (`embeddings_unavailable`: the OpenAI key in `/aeroproof/prod/env` is missing or wrong).
+  (`api_error` with `embeddings_unavailable` in the worker log: OpenAI refused the embedding call, e.g. no credits or a wrong key; §4).
 - The same files again → 409: the synthetic manuals are uploaded once per database. Clearing test data is part
   of demo preparation (M9).
 
