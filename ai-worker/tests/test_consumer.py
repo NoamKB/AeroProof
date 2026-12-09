@@ -1,12 +1,16 @@
-"""Contract for poll_once / handle_message, against an in-memory SQS (moto). No real AWS."""
+"""poll_once / handle_message against an in-memory SQS (moto), and the run_consumer loop."""
 
 import json
+import threading
+import time
+from types import SimpleNamespace
 
 import boto3
+import httpx2
 import pytest
 from moto import mock_aws
 
-from worker import consumer
+from worker import api, consumer
 from worker.consumer import handle_message, poll_once
 
 REGION = "eu-north-1"
@@ -151,3 +155,77 @@ def test_always_failing_job_ends_in_dlq_after_three_receives(queues, monkeypatch
     # 4th receive: SQS moves the message to the DLQ instead of delivering it
     assert poll_once(sqs, queue_url, wait_seconds=0) == 0
     assert count(sqs, dlq_url, "ApproximateNumberOfMessages") == 1
+
+
+# ---------------------------------------------------------------------------------------------
+# run_consumer: poll only while compliance-api is ready; stop promptly on shutdown.
+# ---------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "answer, ready",
+    [(200, True), (503, False), ("refused", False)],
+    ids=["healthy", "db-unavailable", "connection-refused"],
+)
+def test_api_ready(monkeypatch, answer, ready):
+    def handler(request):
+        assert request.url.path == "/health"
+        if answer == "refused":
+            raise httpx2.ConnectError("connection refused")
+        return httpx2.Response(answer, json={})
+
+    client = httpx2.Client(transport=httpx2.MockTransport(handler), base_url="http://api")
+    monkeypatch.setattr(api, "api_client", lambda: client)
+
+    assert api.api_ready() is ready
+
+
+@pytest.fixture
+def consumer_env(monkeypatch):
+    """run_consumer with settings present and SQS replaced: no AWS, no network."""
+    settings = SimpleNamespace(aws_region=REGION, sqs_queue_url="queue-url", service_token="t")
+    monkeypatch.setattr(consumer, "get_settings", lambda: settings)
+    monkeypatch.setattr(consumer.boto3, "client", lambda *args, **kwargs: "sqs")
+    polls = []
+    monkeypatch.setattr(consumer, "poll_once", lambda sqs, queue_url: polls.append(queue_url))
+    return polls
+
+
+def test_waits_without_polling_until_the_api_is_ready(monkeypatch, consumer_env):
+    polls = consumer_env
+    stop = threading.Event()
+    answers = iter([False, False, True])
+    checks = []
+
+    def api_ready():
+        checks.append(len(polls))  # how many polls had happened at each check
+        ready = next(answers)
+        if ready:
+            stop.set()  # end the loop after this poll
+        return ready
+
+    monkeypatch.setattr(consumer, "api_ready", api_ready)
+    monkeypatch.setattr(consumer, "API_WAIT_SECONDS", 0)
+
+    consumer.run_consumer(stop)
+
+    assert checks == [0, 0, 0]  # nothing received while the API was not ready
+    assert polls == ["queue-url"]  # one poll, once it was
+
+
+def test_shutdown_while_waiting_for_the_api_returns_at_once(monkeypatch, consumer_env):
+    polls = consumer_env
+    monkeypatch.setattr(consumer, "api_ready", lambda: False)
+    monkeypatch.setattr(consumer, "API_WAIT_SECONDS", 30)  # far longer than the test may take
+    stop = threading.Event()
+    thread = threading.Thread(target=consumer.run_consumer, args=(stop,))
+    thread.start()
+    time.sleep(0.1)  # let it reach the wait
+
+    started = time.monotonic()
+    stop.set()  # what worker.main does on docker stop
+    thread.join(timeout=5)
+
+    assert not thread.is_alive()
+    assert time.monotonic() - started < 2  # the wait ended with the stop, not after 30 s
+    assert polls == []

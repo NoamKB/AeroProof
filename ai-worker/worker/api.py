@@ -14,6 +14,7 @@ from worker.errors import JobFailed
 from worker.ingest.chunker import Chunk
 
 API_TIMEOUT_SECONDS = 10
+READY_TIMEOUT_SECONDS = 5
 DOWNLOAD_TIMEOUT_SECONDS = 60  # a 20 MB manual
 CHUNKS_TIMEOUT_SECONDS = 300  # the API embeds every chunk before answering (a few batches)
 
@@ -45,6 +46,18 @@ def call_api(method: str, path: str, **kwargs) -> dict:
             f"{method} {path} -> {response.status_code}: {response.text[:300]}", "api_error"
         )
     return response.json()
+
+
+def api_ready() -> bool:
+    """True if compliance-api answers GET /health with 200 (it is up and reaches its database).
+
+    The consumer asks before each poll, so a job is never received while the API is starting
+    or down: a job taken then would fail and use up one of its 3 attempts (runbook §4).
+    """
+    try:
+        return api_client().get("/health", timeout=READY_TIMEOUT_SECONDS).status_code == 200
+    except httpx2.HTTPError:  # connection refused, timeout...
+        return False
 
 
 def report_document_status(document_id: int, status: str, error_code: str | None = None) -> str:

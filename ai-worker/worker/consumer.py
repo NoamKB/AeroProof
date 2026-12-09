@@ -9,6 +9,7 @@ import threading
 
 import boto3
 
+from worker.api import api_ready
 from worker.config import get_settings
 from worker.jobs import report_final_failure, run_job
 
@@ -17,6 +18,7 @@ logger = logging.getLogger(__name__)
 WAIT_TIME_SECONDS = 20  # long polling: wait up to 20 s for a message instead of polling in a loop
 MAX_MESSAGES = 1  # one job at a time
 RETRY_AFTER_ERROR_SECONDS = 5
+API_WAIT_SECONDS = 5  # API not ready: wait this long, then ask again (nothing received meanwhile)
 MAX_RECEIVES = 3  # must match the queue's redrive policy (maxReceiveCount, infra/README.md)
 RETRY_DELAY_SECONDS = 30  # retry n waits n x 30 s (decisions R15)
 
@@ -102,7 +104,14 @@ def handle_message(sqs, queue_url: str, message: dict) -> None:
 
 
 def run_consumer(stop_event: threading.Event) -> None:
-    """Poll until stop_event is set. The thread ending means the consumer is down (/health 503)."""
+    """Poll until stop_event is set. The thread ending means the consumer is down (/health 503).
+
+    Before each poll, check that compliance-api is ready; if not, wait and ask again without
+    receiving anything, so no job uses up an attempt while the API is starting (after a server
+    start or a deploy) or down. Limitation: the API can still fail while a job runs; that job
+    fails and is retried as usual (R15), and if it was the last attempt and the failure cannot
+    be reported, the document stays `processing` (runbook §4).
+    """
     settings = get_settings()
     if not settings.sqs_queue_url or not settings.service_token:
         # Not started: /health answers 503, so a deploy without them fails visibly
@@ -113,7 +122,19 @@ def run_consumer(stop_event: threading.Event) -> None:
     sqs = boto3.client("sqs", region_name=settings.aws_region)
     logger.info("consumer started queue=%s", settings.sqs_queue_url)
 
+    api_was_ready = True  # log only when readiness changes, not every few seconds
     while not stop_event.is_set():
+        if not api_ready():
+            if api_was_ready:
+                logger.warning(
+                    "compliance-api not ready; not polling, checking every %s s", API_WAIT_SECONDS
+                )
+            api_was_ready = False
+            stop_event.wait(API_WAIT_SECONDS)  # returns at once on shutdown
+            continue
+        if not api_was_ready:
+            logger.info("compliance-api ready; polling")
+        api_was_ready = True
         try:
             poll_once(sqs, settings.sqs_queue_url)
         except Exception:
