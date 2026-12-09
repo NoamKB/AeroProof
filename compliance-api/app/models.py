@@ -1,8 +1,8 @@
 """Database tables (spec §7). The source of truth; Alembic migrations in migrations/ create them.
 
 Status values are plain text columns with a CHECK constraint: easy to read in SQL, and the database
-refuses a value the code did not mean. Search indexes on chunks (vector, full-text) come in M3,
-with the retrieval code that uses them.
+refuses a value the code did not mean. Search indexes on chunks (vector, full-text) came in M3
+(migration 0002), with the retrieval code that uses them.
 """
 
 from datetime import datetime
@@ -12,13 +12,14 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     MetaData,
     String,
     Text,
     UniqueConstraint,
     func,
 )
-from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 EMBEDDING_DIMENSIONS = 1536  # text-embedding-3-large at 1536 dims (decisions A8)
@@ -86,19 +87,38 @@ class Document(Base):
 
 
 class Chunk(Base):
-    """A searchable piece of a document. Filled by ingestion (M3)."""
+    """A searchable piece of a document, written by ingestion (M3): one chunk per level-2 item
+    of a manual (e.g. 8.3.b with its sub-items), or one page of a PDF. The manual is the
+    document's doc_type, so a citation is doc_type + section_path, e.g. OM-A 8.3.b."""
 
     __tablename__ = "chunks"
+    __table_args__ = (
+        # Approximate nearest-neighbour index for cosine distance (the <=> operator)
+        Index(
+            "ix_chunks_embedding",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+        Index("ix_chunks_tsv", "tsv", postgresql_using="gin"),  # full-text: tsv @@ query
+        Index("ix_chunks_paths", "paths", postgresql_using="gin"),  # resolve: path = ANY(paths)
+        Index("ix_chunks_document_id_seq", "document_id", "seq"),  # a section's chunks in order
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     document_id: Mapped[int] = mapped_column(
         ForeignKey("documents.id", ondelete="CASCADE"), index=True
     )
-    section_path: Mapped[str] = mapped_column(Text)  # e.g. OM-A 8.3.b.ii (decisions A15)
+    seq: Mapped[int]  # position in the document, from 0
+    section_path: Mapped[str] = mapped_column(Text)  # e.g. 8.3.b, without the manual (A15)
+    # Every path inside the chunk (8.3.b, 8.3.b.i, 8.3.b.ii.(A)...): a reference to a nested
+    # item finds its chunk, and a reference to a path that does not exist finds nothing
+    paths: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    context: Mapped[str] = mapped_column(Text)  # OM-A > 8 Operating Procedures > 8.3 Flight...
     page: Mapped[int | None]  # PDF only; null for DOCX
     text: Mapped[str] = mapped_column(Text)
     embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
-    tsv: Mapped[str | None] = mapped_column(TSVECTOR)  # full-text search; how it is filled: M3
+    tsv: Mapped[str | None] = mapped_column(TSVECTOR)  # to_tsvector('english', context + text)
 
 
 class Run(Base):

@@ -89,7 +89,16 @@ def test_embedding_round_trip(db_session):
     db_session.add(document)
     db_session.flush()
     vector = [0.5] * 1536
-    db_session.add(Chunk(document_id=document.id, section_path="1", text="t", embedding=vector))
+    chunk = Chunk(
+        document_id=document.id,
+        seq=0,
+        section_path="1",
+        paths=["1"],
+        context="OM-A > 1 General",
+        text="t",
+        embedding=vector,
+    )
+    db_session.add(chunk)
     db_session.commit()
 
     stored = db_session.scalars(select(Chunk.embedding)).one()

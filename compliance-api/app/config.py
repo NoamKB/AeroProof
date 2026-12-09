@@ -14,12 +14,17 @@ class Settings(BaseSettings):
     git_sha: str = "dev"  # set by the Docker build; shown in /health
 
     # Auth (decisions R14). Secrets: empty here, set in .env / Parameter Store. The API refuses
-    # to start without them (check_auth_settings), so a missing secret can never mean "no auth".
+    # to start without them (check_required_settings), so a missing secret can never mean "no auth".
     jwt_secret: str = ""  # signs the reviewer's JWTs; at least 32 characters
     jwt_expire_hours: int = 12
     reviewer_username: str = ""
     reviewer_password_hash: str = ""  # from: uv run python -m app.auth hash-password
     service_token: str = ""  # shared with ai-worker for /internal/*
+
+    # Embeddings (decisions A8, R7). The API refuses to start without a key, unless the fake
+    # embedder is switched on (local stack and tests only: no network, no cost)
+    openai_api_key: str = ""
+    embeddings_fake: bool = False
 
 
 @lru_cache
@@ -27,8 +32,8 @@ def get_settings() -> Settings:
     return Settings()
 
 
-def check_auth_settings(settings: Settings) -> None:
-    """Raise if an auth setting is missing or malformed. Called once at API startup."""
+def check_required_settings(settings: Settings) -> None:
+    """Raise if a required setting is missing or malformed. Called once at API startup."""
     problems = []
     if len(settings.jwt_secret) < 32:
         problems.append("JWT_SECRET (at least 32 characters)")
@@ -38,5 +43,7 @@ def check_auth_settings(settings: Settings) -> None:
         problems.append("REVIEWER_PASSWORD_HASH (scrypt:...)")
     if not settings.service_token:
         problems.append("SERVICE_TOKEN")
+    if not settings.openai_api_key and not settings.embeddings_fake:
+        problems.append("OPENAI_API_KEY")
     if problems:
         raise RuntimeError("Missing or invalid settings: " + ", ".join(problems))

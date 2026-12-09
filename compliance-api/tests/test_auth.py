@@ -8,7 +8,7 @@ from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 
 from app.auth import hash_password, require_reviewer, require_service, verify_password
-from app.config import Settings, check_auth_settings, get_settings
+from app.config import Settings, check_required_settings, get_settings
 from app.errors import register_error_handlers
 from app.main import app
 
@@ -24,6 +24,7 @@ def auth_settings(monkeypatch):
     monkeypatch.setenv("REVIEWER_USERNAME", "reviewer")
     monkeypatch.setenv("REVIEWER_PASSWORD_HASH", PASSWORD_HASH)
     monkeypatch.setenv("SERVICE_TOKEN", SERVICE_TOKEN)
+    monkeypatch.setenv("OPENAI_API_KEY", "test-openai-key")
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
@@ -176,19 +177,32 @@ def test_unknown_path_uses_the_error_envelope():
 
 def test_startup_check_names_every_missing_setting():
     with pytest.raises(RuntimeError) as excinfo:
-        check_auth_settings(
+        check_required_settings(
             Settings(
                 jwt_secret="short",
                 reviewer_username="",
                 reviewer_password_hash="plain",
                 service_token="",
+                openai_api_key="",
             )
         )
 
     message = str(excinfo.value)
-    for name in ("JWT_SECRET", "REVIEWER_USERNAME", "REVIEWER_PASSWORD_HASH", "SERVICE_TOKEN"):
+    for name in (
+        "JWT_SECRET",
+        "REVIEWER_USERNAME",
+        "REVIEWER_PASSWORD_HASH",
+        "SERVICE_TOKEN",
+        "OPENAI_API_KEY",
+    ):
         assert name in message
 
 
+def test_startup_check_needs_no_openai_key_with_the_fake_embedder():
+    settings = get_settings().model_copy(update={"openai_api_key": "", "embeddings_fake": True})
+
+    check_required_settings(settings)  # no error: local stack and tests
+
+
 def test_startup_check_accepts_complete_settings():
-    check_auth_settings(get_settings())  # the fixture's settings: no error
+    check_required_settings(get_settings())  # the fixture's settings: no error
