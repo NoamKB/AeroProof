@@ -61,12 +61,33 @@ infra/            AWS setup scripts + README (CLI, no Terraform)
 - **Understand:** REST resource design, internal vs. public endpoints, idempotency under at-least-once delivery.
 - **Owner:** endpoint contract (incl. `/internal/*`), auth, worker consumer loop + failure path. **Delegated:** CRUD handlers, import parsing, migration boilerplate.
 - **Done when:** API tests (TestClient + Postgres container, moto for S3/SQS) cover auth, errors, 409, import; upload → job → worker fetches via presigned URL → document status reported.
+- **Status: completed (2026-12-09).** Merged as PR #8 (merge commit `ce06107`) and deployed by CD. Contract in `docs/api.md`; decisions D5, D6, R14–R18.
+  - **Tests:** 87 automated tests (62 API against a Postgres container with moto for S3/SQS, 25 worker), green locally and in CI (run 48271822801).
+  - **Deploy:** CD run 48274777464 green. Migration `0001` (`vector` extension + 8 tables) ran on RDS before the restart; both services reported `ce06107`; public `/health` → `db: ok`; the smoke ping job was processed.
+  - **Verified on AWS** (owner, by hand, 2026-12-09): login, JWT authorization in Swagger UI, authenticated GET requests.
+  - **Verified locally only** (full stack in Docker with moto, run twice from an empty database): requirement import; upload → SQS → worker downloads through a presigned URL → `ready`; a duplicate delivery is skipped; a failing download is retried after 30 s and 60 s, then the document is `failed` (`download_failed`) and the message is in the DLQ; uploading the failed file again → `ready`; the same file again → 409. No presigned URLs in the logs.
+  - **Not verified on AWS:** the upload-to-worker flow (upload → queue → worker → document status). It is checked on AWS in M3, with real ingestion (see M3 Done when).
+  - **Fixed during M2:** presigned URLs leaked into the worker logs (HTTP client request logging and chained exceptions); the deploy now runs migrations before restarting, so migrations must only add (never rename or drop in the same deploy).
 
 ### M3 — Ingestion and hybrid retrieval
 - **Build:** PDF/DOCX parsing and section-aware chunking (worker); embedding + indexing, vector search, full-text search, RRF, `POST /internal/search`, section read, `GET /internal/sections/resolve` (retrieval module, API).
-- **Understand:** pgvector distance and HNSW index, `tsvector` with the `simple` config, RRF (`1/(k+rank)`, k = 60), why chunks keep `section_path`.
-- **Owner:** chunker, embedding calls and batching, both queries, RRF, reference resolution. **Delegated:** parser library wiring, index migrations.
-- **Done when:** table-driven unit tests for chunker (HE/EN), RRF and reference resolution; on the controlled corpus, a hand-written set of ~10 queries finds the expected section in the top 5; the full hierarchy path of real-manual sections (A15) matches what Word shows, and nested references (e.g. `8.3.n`) resolve.
+- **Understand:** pgvector distance and HNSW index, `tsvector` with the `english` config (decisions A18), RRF (`1/(k+rank)`, k = 60), why chunks keep `section_path`.
+- **Owner:** chunker, embedding calls and batching, both queries, RRF, reference resolution. **Delegated:** parser library wiring, index migrations. *2026-12-09: the owner decided the design (decisions A17–A20, D7, D8, R19) and asked Claude to implement the Owner parts too; the owner studies the code after the milestone.*
+- **Done when:** table-driven unit tests for chunker (HE/EN), RRF and reference resolution; on the controlled corpus, a hand-written set of ~10 queries finds the expected section in the top 5; the full hierarchy path of real-manual sections (A15) matches what Word shows, and nested references (e.g. `8.3.n`) resolve. On AWS, through the SSM tunnel, with a synthetic file: upload → worker → chunks stored → `ready`, and a search returns its chunks (this also covers the upload-to-worker flow not verified on AWS in M2).
+
+- **Agreed tasks (2026-12-09), in order:**
+  1. Migration `0002` (only adds): `chunks.seq`, `paths`, `context`; HNSW (cosine), GIN on `tsv` and `paths`, `(document_id, seq)`.
+  2. Worker `worker/ingest/`: DOCX parser (Word numbering rebuilt from the M0 scripts; tables in document order; front matter skipped), PDF parser (page by page), chunker (A17).
+  3. API `app/retrieval/`: embeddings (A8, R19), `PUT …/chunks` (replace, status rechecked under the lock), search + RRF (A18), section read and reference resolution (A19, A20).
+  4. Worker ingest job: parse → chunk → `PUT …/chunks` → `ready`.
+  5. Retrieval check (D8): `evals/synthetic_manuals.py`, `evals/retrieval_check.py`, `evals/datasets/retrieval_synthetic.json`; owner's real-corpus queries in `data/`.
+  6. Verification on AWS after deploy (runbook §7), with the synthetic manuals.
+  7. Remove obsolete M2 test documents marked `ready` without ingestion, after checking which records and S3 objects they are.
+- **Status: in progress.** Implemented on `feat/m3`, not merged or deployed.
+  - **Tests:** 120 API (from 62) and 54 worker (from 25), green locally: parser cases from the M0 findings (chapters from 0 and 1, missing start value, skipped parent level, empty numbered item, front matter, merged cells, other lists, annexes, Hebrew), chunker (HE/EN, splitting, tables), reference parsing (23 forms), RRF, chunk replacement and status recheck under the lock, search (stemming, OR, stop words, ready only, Hebrew vs English), section cap, resolve (nested, stale, ambiguous).
+  - **Local stack (fake embeddings), 2026-12-09:** both synthetic manuals `ready` in about 1 s (12 and 6 chunks); search, section read and resolve answer as specified; retrieval check hit@5 10/11, MRR 0.84. Fake embeddings only match shared words, so this number checks the pipeline, not retrieval quality: the one miss is the Hebrew query.
+  - **Task 7:** the deployed database had no documents (0 documents, 0 requirements; S3 bucket empty), so nothing was deleted on AWS. Four local test documents (`ready`, 0 chunks) were removed from the local Docker database.
+  - **Still open:** retrieval check with real embeddings (synthetic + real corpus, D8); owner's A15 check of deep paths against Word on the real manuals; deploy and the AWS check (task 6).
 
 ### M4 — Controlled evaluation dataset (can run alongside M3)
 - **Build:** synthetic manuals + requirement library (~40 requirements, 5 topics); ~15 assessment cases with expected status, expected section paths per obligation and a type tag; ~10 planning requests over the expert-written IFR requirement library, each with manually defined expected requirements (recall first, then precision). Stored in `evals/datasets/`.

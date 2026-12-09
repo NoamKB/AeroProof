@@ -759,7 +759,7 @@ instance gets its config back, and the DB password never sits in a file outside 
 |---|---|
 | Type | `SecureString`, encrypted with the AWS managed key `alias/aws/ssm` |
 | Tier | Standard (free) |
-| Keys in the value | `API_PORT`, `AWS_REGION`, `SQS_QUEUE_URL`, `S3_BUCKET`, `DATABASE_URL`; from M2: `JWT_SECRET`, `REVIEWER_USERNAME`, `REVIEWER_PASSWORD_HASH`, `SERVICE_TOKEN` (template: `.env.example`). The API refuses to start without the auth keys |
+| Keys in the value | `API_PORT`, `AWS_REGION`, `SQS_QUEUE_URL`, `S3_BUCKET`, `DATABASE_URL`; from M2: `JWT_SECRET`, `REVIEWER_USERNAME`, `REVIEWER_PASSWORD_HASH`, `SERVICE_TOKEN`; from M3: `OPENAI_API_KEY` (template: `.env.example`). The API refuses to start without the auth keys and the OpenAI key |
 | Not in the value | `IMAGE_REGISTRY`, `IMAGE_TAG`: CD sets them on each deploy |
 | Who can read it | the EC2 role (scoped to `/aeroproof/prod/*`, see the role section), and anyone with administrator access to the shared account |
 
@@ -828,6 +828,15 @@ aws ssm put-parameter --name /aeroproof/prod/env --type SecureString --overwrite
 
 # 5. Clean up
 rm -rf "$WORK"; unset REVIEWER_HASH
+```
+
+**M3: the OpenAI key.** Same steps 1, 4 and 5; instead of 2 and 3, type the key hidden and append it
+(set a monthly budget limit in the OpenAI account first, decisions R10):
+
+```bash
+read -s "OPENAI_KEY?OpenAI API key: "; echo     # zsh; not echoed, not in history
+echo "OPENAI_API_KEY=$OPENAI_KEY" >> "$WORK/env"; unset OPENAI_KEY
+cut -d= -f1 "$WORK/env"         # expect the 9 keys above + OPENAI_API_KEY, once each
 ```
 
 Running containers are not affected: the next deploy writes the new `.env`. Undo: every version is

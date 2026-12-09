@@ -50,6 +50,10 @@ services:
       REVIEWER_USERNAME: reviewer
       REVIEWER_PASSWORD_HASH: "scrypt:46e900049e3bca307dbf5ad81d93d20a:1b74e584e43270ef97546ab25bfe90478ad2f9f8a4ddce74082195b71196f01b667b8af2e5960c482a66ac3aba9476265b496bf7e9ade10dc6b6c1bf32619b7c"
       SERVICE_TOKEN: local-dev-service-token
+      # Embeddings: fake by default (no network, no cost). For real ones, run compose with
+      # EMBEDDINGS_FAKE=false and OPENAI_API_KEY set in your shell (see docs/runbook.md §6)
+      EMBEDDINGS_FAKE: ${EMBEDDINGS_FAKE:-true}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     depends_on:
       db:
         condition: service_healthy
