@@ -759,7 +759,7 @@ instance gets its config back, and the DB password never sits in a file outside 
 |---|---|
 | Type | `SecureString`, encrypted with the AWS managed key `alias/aws/ssm` |
 | Tier | Standard (free) |
-| Keys in the value | `API_PORT`, `AWS_REGION`, `SQS_QUEUE_URL`, `S3_BUCKET`, `DATABASE_URL`; from M2: `JWT_SECRET`, `REVIEWER_USERNAME`, `REVIEWER_PASSWORD_HASH`, `SERVICE_TOKEN`; from M3: `OPENAI_API_KEY` (template: `.env.example`). The API refuses to start without the auth keys and the OpenAI key |
+| Keys in the value | `API_PORT`, `AWS_REGION`, `SQS_QUEUE_URL`, `S3_BUCKET`, `DATABASE_URL`; from M2: `JWT_SECRET`, `REVIEWER_USERNAME`, `REVIEWER_PASSWORD_HASH`, `SERVICE_TOKEN`; from M3: `OPENAI_API_KEY`; from M5 (for ai-worker): `ANTHROPIC_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` (template: `.env.example`). The API refuses to start without the auth keys and the OpenAI key; the worker starts without the M5 keys, but assessments then fail (`model_not_configured`) or run untraced |
 | Not in the value | `IMAGE_REGISTRY`, `IMAGE_TAG`: CD sets them on each deploy |
 | Who can read it | the EC2 role (scoped to `/aeroproof/prod/*`, see the role section), and anyone with administrator access to the shared account |
 

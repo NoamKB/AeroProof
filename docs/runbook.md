@@ -118,7 +118,7 @@ checks the public `/health`. It takes about 1 minute. Green means the deployment
 | DLQ above 0 | A job failed 3 times | 2b to read the error. Look at the message before deleting it |
 | Document stays `processing`, its job in the DLQ, worker log `could not report the failure` | The job's last attempt failed and the API was unreachable to record it. Since R20 the worker polls only while the API is ready, so this needs the API to fail *during* a job | Mark only that document `failed` through the status endpoint (an allowed step), from inside the worker container with SSM 2b: `python -c "import os, httpx2; print(httpx2.put('http://compliance-api:8000/internal/documents/<id>/status', headers={'Authorization': 'Bearer ' + os.environ['SERVICE_TOKEN']}, json={'status': 'failed', 'error_code': 'api_unreachable'}).json()['status'])"`. Upload the same file again (§7): a `failed` document is reset to `queued` with a new job. Once it is `ready`, delete only its message from the DLQ |
 | OpenAI `429 You have no credits remaining` in the API log; worker log `503 ... embeddings_unavailable`; after 3 attempts the document is `failed` with `error_code: api_error` | The OpenAI account is out of credits (the key itself is accepted) | Add credits (and keep the monthly limit, R10); recover the documents as in the row above if their jobs used all 3 attempts |
-| Worker log `ANTHROPIC_API_KEY is not set` (`model_not_configured`); run items get no finding | The worker started without the Anthropic key | Locally: start the worker from a shell that has the key (§6 "M5 real run"). The job is retried (R15), so a fix within about a minute saves it |
+| Worker log `ANTHROPIC_API_KEY is not set` (`model_not_configured`); run items get no finding | The worker started without the Anthropic key | Locally: start the worker from a shell that has the key (§6 "M5 real run"). On AWS: add the key to `/aeroproof/prod/env` (`infra/README.md`) and redeploy (§3). The job is retried (R15), so a fix within about a minute saves it |
 | Worker log `job failed ... retryable=False` with `invalid_model_output` | The model's structured output was still invalid after the one repair attempt; the message was deleted, not retried (decisions R21) | Open the trace (`trace_id` in the log line before) to see the output. Until M7 the run item stays `queued`: create a new run for that requirement once the cause is fixed |
 | Worker log `LANGFUSE_PUBLIC_KEY or LANGFUSE_SECRET_KEY not set; agent runs untraced` | No Langfuse keys in the worker | Findings are still saved, without `trace_id`. Set both keys and recreate the worker |
 | Worker log `401` from Langfuse; no traces | The Langfuse keys were exported with literal quotation marks (`export LANGFUSE_SECRET_KEY="'sk-...'"`) or for the wrong region (`LANGFUSE_HOST`) | Export the bare values, check the host of your project, recreate the worker |
@@ -303,6 +303,17 @@ aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id i-09dcdf81da
 ```
 
 - **Good:** `[('OM-D', '3.2.a', 1, 1), ...]`: the NVG training item of OM-D first, found by both rankings.
+
+**Assessment on AWS (M5, last verified 2026-12-11, version `310d121`).** Until M7 there is no endpoint that
+shows findings, so the check ran in one SSM command inside the compliance-api container:
+1. A reviewer token, made there with the API's own `create_access_token` and never printed.
+2. `POST /requirements/import` of one synthetic requirement (`TEST-M5-1`).
+3. `POST /runs` for it.
+4. The finding and its evidence read from the database.
+
+Result: run 1 `covered`, 2/2 quotes verified, 0 dropped, Langfuse trace in session `run-1` with one
+`ChatAnthropic` generation per model call; DLQ 0. Every assessment spends Anthropic tokens (about $0.09 for
+this one) and runs against every `ready` document: check first that only synthetic manuals are `ready`.
 
 Close the tunnel with Ctrl-C in terminal 1.
 
