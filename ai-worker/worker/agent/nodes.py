@@ -2,7 +2,7 @@ import json
 
 from langchain_core.exceptions import OutputParserException
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from pydantic import ValidationError
 
 from worker.agent.schemas import Decomposition, FinalAssessment
@@ -133,7 +133,12 @@ def finalize(state: State, model: BaseChatModel, prompts: dict[str, str]):
     performing additional tool calls. Evidence verification and
     compliance status derivation are handled by the compliance API.
     """
-    messages = state["messages"] + [HumanMessage(content=prompts["finalize"])]
+    # The history goes in as text, not as the agent's own messages: this call binds no tools, and
+    # Claude rejects (400) a request whose history holds thinking blocks made with another tool
+    # list (preserved-thinking check, Opus 5.5) and may reject tool blocks without tools defined
+    messages = [
+        HumanMessage(content=f"{transcript(state['messages'])}\n\n{prompts['finalize']}"),
+    ]
 
     structured_model = model.with_structured_output(
         FinalAssessment,
@@ -146,6 +151,23 @@ def finalize(state: State, model: BaseChatModel, prompts: dict[str, str]):
     )
 
     return {"final": result}
+
+
+def transcript(messages: list) -> str:
+    """The investigation as plain text: the opening, every agent turn's text and tool calls, and
+    every tool result verbatim (chunk ids and text intact, so quotes can be copied exactly).
+    The system prompt and the model's thinking are left out."""
+    parts = []
+    for message in messages:
+        if isinstance(message, ToolMessage):
+            parts.append(f"[{message.name} result]\n{message.content}")
+        elif isinstance(message, AIMessage):
+            calls = [f"{call['name']}({json.dumps(call['args'], ensure_ascii=False)})"
+                     for call in message.tool_calls]  # fmt: skip
+            parts.append("[agent]\n" + "\n".join(filter(None, [message.text, *calls])))
+        elif isinstance(message, HumanMessage):
+            parts.append(message.text)
+    return "\n\n".join(parts)
 
 
 def invoke_with_repair(structured_model, messages, node_name: str):

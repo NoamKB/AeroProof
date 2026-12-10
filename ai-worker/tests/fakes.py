@@ -12,7 +12,8 @@ A call the script did not expect fails the test with the position and the kind e
 
 FakeApi answers /internal/search, /chunks/{id}/section and /sections/resolve from a small
 invented corpus, through the worker's real API client (httpx2.MockTransport): the agent's tools
-run unchanged. It records every tool call it receives, in order.
+run unchanged. It records every tool call it receives, in order, and every finding posted to
+/internal/run-items/{id}/finding (answered as stored, without verifying anything).
 """
 
 import itertools
@@ -139,6 +140,7 @@ def words(text: str) -> set[str]:
 class FakeApi:
     def __init__(self):
         self.calls: list[tuple[str, Any]] = []  # (tool, argument), in the order received
+        self.findings: list[tuple[int, dict]] = []  # (run_item_id, body) of each POST finding
 
     @property
     def tools(self) -> list[str]:
@@ -177,6 +179,12 @@ class FakeApi:
                 return httpx2.Response(200, json={"found": False, "reason": f"{ref} not found"})
             chunk = next(c for c in CORPUS if c["chunk_id"] == chunk_id)
             return httpx2.Response(200, json=section_out(chunk, chunk["section_path"], [chunk]))
+
+        if match := re.fullmatch(r"/internal/run-items/(\d+)/finding", path):
+            finding = json.loads(request.content)
+            self.findings.append((int(match.group(1)), finding))
+            stored = {"ai_status": "covered", "updated": True, "dropped_quotes": []}
+            return httpx2.Response(200, json={"run_item_id": int(match.group(1))} | stored)
 
         raise AssertionError(f"unexpected API call {request.method} {path}")
 

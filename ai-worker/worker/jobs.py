@@ -4,7 +4,9 @@ Job message body (JSON): {"job_type": "...", "job_id": "<id>", "payload": {...}}
 - ping: tests the pipeline (CD smoke test).
 - ingest_document: fetch the file, parse and chunk it, send the chunks to the API (which embeds
   and stores them), report the status (M2 + M3).
-Later milestones add plan_run and assess_requirement.
+- assess_requirement: run the assessment agent on one requirement, post its finding; the API
+  verifies the quotes, derives the status and stores it (M5).
+M7 adds plan_run.
 
 Delivery is at-least-once: every job must be safe to run twice.
 """
@@ -12,6 +14,11 @@ Delivery is at-least-once: every job must be safe to run twice.
 import logging
 
 from worker import api
+from worker.agent.graph import build_graph
+from worker.agent.model import chat_model
+from worker.agent.prompts import PROMPT_VERSION
+from worker.agent.tracing import flush_traces, tracing_handler
+from worker.config import get_settings
 from worker.errors import JobFailed
 from worker.ingest import Block
 from worker.ingest.chunker import chunk_blocks
@@ -34,6 +41,9 @@ def run_job(job: dict) -> None:
         return
     if job_type == "ingest_document":
         ingest_document(job["payload"]["document_id"])
+        return
+    if job_type == "assess_requirement":
+        assess_requirement(job["payload"])
         return
 
     raise JobFailed(f"unknown job_type {job_type!r} (job_id={job_id})")
@@ -67,6 +77,59 @@ def ingest_document(document_id: int) -> None:
     api.report_document_status(document_id, "ready")
 
 
+def assess_requirement(payload: dict) -> None:
+    """payload: {run_id, run_item_id, requirement: {id, ref, topic, text, language}} (api.md #14).
+
+    Safe to repeat: the API replaces the item's finding, or keeps it once reviewed (D2).
+    """
+    run_item_id = payload["run_item_id"]
+    requirement = payload["requirement"]
+    settings = get_settings()
+    handler = tracing_handler()
+    config = {
+        "run_name": "assess_requirement",
+        "callbacks": [handler] if handler else [],
+        # Inherited by every node, model and tool call of the trace (spec §5)
+        "metadata": {
+            "langfuse_session_id": f"run-{payload['run_id']}",  # a run's items side by side
+            "langfuse_tags": [PROMPT_VERSION, settings.chat_model],
+            "run_id": payload["run_id"],
+            "run_item_id": run_item_id,
+            "requirement_id": requirement["id"],
+            "requirement_ref": requirement["ref"],
+            "prompt_version": PROMPT_VERSION,
+            "model": settings.chat_model,
+        },
+    }
+    graph = build_graph(chat_model(), PROMPT_VERSION)
+    try:
+        state = graph.invoke({"requirement": requirement}, config=config)
+    except Exception:
+        trace_id = handler.last_trace_id if handler else None
+        logger.error("run_item_id=%s agent failed trace_id=%s", run_item_id, trace_id)
+        raise
+    finally:
+        flush_traces()
+
+    trace_id = handler.last_trace_id if handler else None
+    finding = state["final"].model_dump() | {
+        "model": settings.chat_model,
+        "prompt_version": PROMPT_VERSION,
+        "trace_id": trace_id,
+    }
+    stored = api.post_finding(run_item_id, finding)
+    logger.info(
+        "run_item_id=%s finding saved ai_status=%s tool_calls=%s dropped_quotes=%s updated=%s "
+        "trace_id=%s",
+        run_item_id,
+        stored["ai_status"],
+        state["tool_call_count"],
+        len(stored["dropped_quotes"]),
+        stored["updated"],
+        trace_id,
+    )
+
+
 def parse(content: bytes) -> list[Block]:
     """By the file's first bytes, not its name: the API accepted only .pdf and .docx."""
     if content.startswith(b"%PDF"):
@@ -82,7 +145,8 @@ def report_final_failure(job: dict, exc: Exception) -> None:
     Never raises: the message must still be released to reach the DLQ.
     """
     if job.get("job_type") != "ingest_document":
-        return  # ping has nothing to report
+        # ping has nothing to report; assess_requirement marks its run item failed in M7 (D3)
+        return
     error_code = exc.error_code if isinstance(exc, JobFailed) else "internal_error"
     try:
         document_id = job["payload"]["document_id"]

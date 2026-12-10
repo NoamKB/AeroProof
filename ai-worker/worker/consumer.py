@@ -66,6 +66,10 @@ def handle_message(sqs, queue_url: str, message: dict) -> None:
       (decisions R15: 30 s, then 60 s) by setting the message's visibility timeout.
     - Failure on the last attempt (receive MAX_RECEIVES): report it to the API first, then make
       the message visible at once: on the next receive SQS moves it to the DLQ.
+    - A failure that another attempt cannot fix (JobFailed with retryable=False, e.g.
+      invalid_model_output, owner decision D3): report it like a last attempt, then delete the
+      message. Releasing it would only redeliver it (SQS moves a message to the DLQ only after
+      MAX_RECEIVES receives); the failure stays in the log, the Langfuse trace and the report.
     """
     receipt_handle = message["ReceiptHandle"]  # the token SQS needs for this receive
     receive_count = int(message["Attributes"].get("ApproximateReceiveCount", "1"))
@@ -81,15 +85,20 @@ def handle_message(sqs, queue_url: str, message: dict) -> None:
         )
         run_job(job)
     except Exception as exc:
-        last_attempt = receive_count >= MAX_RECEIVES
+        retryable = getattr(exc, "retryable", True)  # any other exception: assume transient
+        last_attempt = receive_count >= MAX_RECEIVES or not retryable
         logger.exception(
-            "job failed message_id=%s receive_count=%s last_attempt=%s",
+            "job failed message_id=%s receive_count=%s last_attempt=%s retryable=%s",
             message["MessageId"],
             receive_count,
             last_attempt,
+            retryable,
         )
         if last_attempt and isinstance(job, dict):
             report_final_failure(job, exc)
+        if not retryable:
+            sqs.delete_message(QueueUrl=queue_url, ReceiptHandle=receipt_handle)
+            return
         delay = 0 if last_attempt else RETRY_DELAY_SECONDS * receive_count
         sqs.change_message_visibility(
             QueueUrl=queue_url, ReceiptHandle=receipt_handle, VisibilityTimeout=delay

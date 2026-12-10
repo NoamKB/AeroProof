@@ -12,6 +12,7 @@ from moto import mock_aws
 
 from worker import api, consumer
 from worker.consumer import handle_message, poll_once
+from worker.errors import JobFailed
 
 REGION = "eu-north-1"
 
@@ -229,3 +230,36 @@ def test_shutdown_while_waiting_for_the_api_returns_at_once(monkeypatch, consume
     assert not thread.is_alive()
     assert time.monotonic() - started < 2  # the wait ended with the stop, not after 30 s
     assert polls == []
+
+
+# ---------------------------------------------------------------------------------------------
+# A failure that another attempt cannot fix (owner decision D3): no retry.
+# ---------------------------------------------------------------------------------------------
+
+
+def not_retryable(job):
+    raise JobFailed("still invalid after the repair", "invalid_model_output", retryable=False)
+
+
+def test_a_non_retryable_failure_is_reported_and_deleted_at_once(monkeypatch):
+    reported = []
+    monkeypatch.setattr(consumer, "run_job", not_retryable)
+    monkeypatch.setattr(consumer, "report_final_failure", lambda job, exc: reported.append(exc))
+    sqs = RecordingSqs()
+
+    handle_message(sqs, "queue-url", failing_message(1))  # the first attempt
+
+    assert sqs.calls == [("delete",)]
+    assert [exc.error_code for exc in reported] == ["invalid_model_output"]
+
+
+def test_a_non_retryable_failure_is_never_received_again(queues, monkeypatch):
+    sqs, queue_url, dlq_url = queues
+    monkeypatch.setattr(consumer, "run_job", not_retryable)
+    send(sqs, queue_url, ping("bad-output"))
+
+    assert poll_once(sqs, queue_url, wait_seconds=0) == 1
+
+    assert count(sqs, queue_url, "ApproximateNumberOfMessages") == 0
+    assert count(sqs, queue_url, "ApproximateNumberOfMessagesNotVisible") == 0
+    assert count(sqs, dlq_url, "ApproximateNumberOfMessages") == 0

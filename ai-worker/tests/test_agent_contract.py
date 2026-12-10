@@ -17,7 +17,7 @@ Skipped until worker/agent/graph.py exists.
 import httpx2
 import pytest
 from fakes import FakeApi, ScriptedModel, Structured, finish, tool_calls
-from langchain_core.messages import ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from worker import api
 from worker.agent.schemas import Decomposition, FinalAssessment
@@ -194,6 +194,31 @@ def test_the_cap_counts_every_call_of_a_turn(fake_api):
 
 
 # --- structured output and schema repair: E1 + E4 ------------------------------------------------
+
+
+def test_finalize_reads_the_investigation_as_text(fake_api):
+    # Claude rejects replaying thinking blocks under another tool list (finalize binds none), so
+    # finalize gets one text message: tool calls and results verbatim, thinking left out
+    thinking_turn = AIMessage(
+        content=[
+            {"type": "thinking", "thinking": "SECRET-REASONING", "signature": "sig"},
+            {"type": "text", "text": "Searching the fuel policy."},
+        ],
+        tool_calls=[
+            {"name": "search", "args": {"query": "final reserve fuel minutes"}, "id": "t1"}
+        ],
+    )
+    _, model = run(
+        [decomposition(RESERVE), thinking_turn, finish(), final(assessed(RESERVE, "not_found"))]
+    )
+
+    [(kind, messages)] = [call for call in model.calls if call[0] == "FinalAssessment"]
+    assert all(isinstance(m, HumanMessage) for m in messages)
+    text = "\n".join(m.content for m in messages)
+    assert REQUIREMENT["text"] in text and RESERVE in text
+    assert 'search({"query": "final reserve fuel minutes"})' in text
+    assert '"chunk_id": 11' in text and "not less than 30 minutes of flight" in text
+    assert "Searching the fuel policy." in text and "SECRET-REASONING" not in text
 
 
 def test_invalid_final_output_is_repaired_once(fake_api):

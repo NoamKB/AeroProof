@@ -1,0 +1,25 @@
+"""Versioned prompt files (ai-worker/prompts/<version>.md): one `## name` section per prompt.
+
+The version is the file name; it is stored on every finding and sent to Langfuse, so a result can
+always be traced to the exact prompt text (spec §5). M6 runs V1 and V2 side by side through
+build_graph(model, prompt_version).
+"""
+
+import re
+from functools import lru_cache
+from pathlib import Path
+
+PROMPTS_DIR = Path(__file__).resolve().parents[2] / "prompts"
+PROMPT_VERSION = "assess_v1"  # the default: what the assess_requirement job uses
+SECTIONS = {"decompose", "investigate", "opening", "finalize"}
+
+
+@lru_cache
+def load_prompts(version: str = PROMPT_VERSION) -> dict[str, str]:
+    text = (PROMPTS_DIR / f"{version}.md").read_text(encoding="utf-8")
+    # Split on "## name" headings; anything before the first one is the file's own notes
+    parts = re.split(r"^## (\w+)[ \t]*$", text, flags=re.MULTILINE)
+    prompts = {name: body.strip() for name, body in zip(parts[1::2], parts[2::2], strict=True)}
+    if missing := SECTIONS - prompts.keys():
+        raise ValueError(f"prompt {version} lacks the sections {sorted(missing)}")
+    return prompts

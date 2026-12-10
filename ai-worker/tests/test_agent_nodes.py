@@ -1,6 +1,7 @@
 """The investigation loop's two nodes (E3), called directly before the graph wires them.
 
-These tests target the node functions themselves: agent(state, model) and execute_tools(state).
+These tests target the node functions themselves: agent(state, model, prompts) and
+execute_tools(state).
 They apply each node's update to the state the way the graph's reducers would (add_messages for
 messages, a sum for tool_call_count), so a sequence of calls behaves like graph steps. Routing and
 the graph itself are covered by test_agent_contract.py once E3 is wired.
@@ -16,6 +17,7 @@ from langgraph.graph.message import add_messages
 
 from worker import api
 from worker.agent.nodes import MAX_TOOL_CALLS, agent, execute_tools
+from worker.agent.prompts import load_prompts
 from worker.errors import JobFailed
 
 REQUIREMENT = {
@@ -26,6 +28,7 @@ REQUIREMENT = {
     "language": "en",
 }
 OBLIGATIONS = ["Final reserve fuel of at least 30 minutes", "Reserve fuel is planned"]
+PROMPTS = load_prompts()
 
 
 @pytest.fixture
@@ -71,7 +74,7 @@ def results(update: dict) -> list[ToolMessage]:
 def test_the_first_turn_opens_the_conversation():
     model = ScriptedModel(script=[tool_calls(("search", {"query": "final reserve fuel"}))])
 
-    update = agent(start(), model)
+    update = agent(start(), model, PROMPTS)
 
     system, opening, response = update["messages"]
     assert isinstance(system, SystemMessage) and isinstance(opening, HumanMessage)
@@ -86,11 +89,11 @@ def test_later_turns_send_the_whole_history_and_add_only_the_answer(fake_api):
     model = ScriptedModel(
         script=[tool_calls(("search", {"query": "final reserve fuel minutes"})), finish()]
     )
-    state = apply(start(), agent(start(), model))
+    state = apply(start(), agent(start(), model, PROMPTS))
     state = apply(state, execute_tools(state))
     before = list(state["messages"])
 
-    update = agent(state, model)
+    update = agent(state, model, PROMPTS)
 
     assert [type(m) for m in model.calls[1][1]] == [type(m) for m in before]
     assert [m.content for m in model.calls[1][1]] == [m.content for m in before]
