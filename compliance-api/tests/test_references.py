@@ -70,3 +70,10 @@ def test_path_variants_never_change_section_numbers():
     assert path_variants("8.3") == ["8.3"]
     assert path_variants("4.1.4.4") == ["4.1.4.4"]  # decimal levels: no labels
     assert path_variants("8.3.n") == ["8.3.n", "8.3.(n)"]
+
+
+def test_path_variants_are_bounded():
+    # 2^n combinations: a deep path (from the LLM, up to 200 characters) must not explode
+    assert len(path_variants("8.3.b.ii.A.I")) == 16  # 4 labels: the deepest real numbering
+    deep = "8.3." + ".".join("abcdefghijklmnopqrstuvwxyz")
+    assert path_variants(deep) == [deep]  # too many labels: only as written

@@ -26,6 +26,7 @@ DECIMAL = re.compile(r"\d+")
 LETTER = re.compile(r"([a-z])\1?", re.IGNORECASE)  # a..z, aa..zz (Word's letter labels)
 ROMAN = re.compile(r"x{0,3}(?:ix|iv|v?i{0,3})", re.IGNORECASE)  # i..xxxix
 PARENTHESES = re.compile(r"\([a-z0-9]{1,4}\)", re.IGNORECASE)  # (A), (1)
+MAX_VARIANT_LABELS = 4  # the deepest numbering in the manuals: 8.3.b.ii.(A).I (at most 16 variants)
 
 
 @dataclass
@@ -83,7 +84,10 @@ def parse_reference(ref: str) -> Reference:
 def path_variants(path: str) -> list[str]:
     """The path as written first, then with parentheses added to or removed from each label below
     a section: a reference may write "8.3.b.ix.B" for the item numbered "8.3.b.ix.(B)" (A20
-    limitation found in the M3 A15 check). Section numbers (8.3) never change."""
+    limitation found in the M3 A15 check). Section numbers (8.3) never change.
+
+    2^n variants for n label levels: a path with more than MAX_VARIANT_LABELS labels (the
+    reference comes from the LLM, up to 200 characters) is tried only as written."""
     options = []
     for i, part in enumerate(path.split(".")):
         if i < 2 or DECIMAL.fullmatch(part):
@@ -92,4 +96,6 @@ def path_variants(path: str) -> list[str]:
             options.append([part, part[1:-1]])  # (B) → B
         else:
             options.append([part, f"({part})"])  # B → (B)
+    if sum(len(o) > 1 for o in options) > MAX_VARIANT_LABELS:
+        return [path]
     return [".".join(parts) for parts in itertools.product(*options)]
