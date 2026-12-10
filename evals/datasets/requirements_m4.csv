@@ -1,0 +1,41 @@
+ref,topic,text
+EVAL-FUEL-01,Fuel,"Final reserve fuel shall be sufficient for at least 30 minutes of flight at holding speed at 1,500 ft above the destination."
+EVAL-FUEL-02,Fuel,"Contingency fuel shall be at least 5% of the planned trip fuel, and never less than the fuel required for 5 minutes of holding."
+EVAL-FUEL-03,Fuel,"When a destination alternate is required, the fuel plan shall include alternate fuel."
+EVAL-FUEL-04,Fuel,Refuelling with passengers on board shall be carried out only with the rotors stopped and a fire guard standing by.
+EVAL-FUEL-05,Fuel,Fuel records shall be retained for at least 3 months.
+EVAL-FUEL-06,Fuel,The commander shall check the fuel remaining at regular intervals in flight and act when it falls below the planned value.
+EVAL-FUEL-07,Fuel,The fuel uplift of each refuelling shall be recorded.
+EVAL-FUEL-08,Fuel,The commander may carry extra fuel for anticipated delays.
+EVAL-FTL-01,Flight and duty time,The maximum flight duty period shall not exceed 13 hours.
+EVAL-FTL-02,Flight and duty time,Each flight duty period shall be preceded by a rest period of at least 12 hours.
+EVAL-FTL-03,Flight and duty time,A crew member shall not fly more than 100 hours in any 28 consecutive days.
+EVAL-FTL-04,Flight and duty time,Each crew member shall have at least 4 days free of duty in every calendar month.
+EVAL-FTL-05,Flight and duty time,"The commander may extend the flight duty period by at most 2 hours, only in unforeseen circumstances, and each extension shall be reported to the operator."
+EVAL-FTL-06,Flight and duty time,"Records of flight time, duty time and rest periods shall be retained for at least 24 months."
+EVAL-FTL-07,Flight and duty time,Standby at the operator's premises shall count as duty.
+EVAL-FTL-08,Flight and duty time,The operator shall have a procedure for crew members to report fatigue.
+EVAL-TRN-01,Training and checking,A pilot shall complete the operator conversion course before flying on the line.
+EVAL-TRN-02,Training and checking,"כל טייס יבצע בדיקת קו אחת ל-12 חודשים, על ידי קפטן בודק קו שמונה על ידי המפעיל."
+EVAL-TRN-03,Training and checking,Each pilot shall complete two proficiency checks every 12 months.
+EVAL-TRN-04,Training and checking,Crew resource management training shall be given to all crew members every 12 months.
+EVAL-TRN-05,Training and checking,A pilot shall not carry passengers unless they have made 3 take-offs and 3 landings in the previous 90 days.
+EVAL-TRN-06,Training and checking,Training and checking records of each crew member shall be retained for at least 3 years after they leave the operator.
+EVAL-TRN-07,Training and checking,Instructors shall be qualified and approved by the operator.
+EVAL-TRN-08,Training and checking,Emergency and safety equipment training shall be completed every 12 months.
+EVAL-NVG-01,NVG operations,"Night vision goggles shall be used only by crew members trained in their use, and before each NVG flight the commander shall check that the aircraft lighting is NVG compatible."
+EVAL-NVG-02,NVG operations,Initial NVG training shall include ground training and training flights.
+EVAL-NVG-03,NVG operations,Recurrent NVG training shall be completed every 12 months.
+EVAL-NVG-04,NVG operations,The transition from unaided to NVG-aided flight shall be made in stabilised flight.
+EVAL-NVG-05,NVG operations,A pilot shall not fly NVG operations unless they have made 3 NVG flights in the previous 90 days.
+EVAL-NVG-06,NVG operations,The operator shall define weather minima for NVG operations.
+EVAL-NVG-07,NVG operations,NVG shall be inspected before each flight.
+EVAL-NVG-08,NVG operations,The operator shall define the area in which NVG operations are conducted.
+EVAL-DOC-01,Documents and records,Journey logs shall be retained for at least 24 months.
+EVAL-DOC-02,Documents and records,"On every flight the helicopter shall carry its journey log, current charts for the planned route and a certified copy of the air operator certificate."
+EVAL-DOC-03,Documents and records,Amendments to the operations manual shall be approved before distribution.
+EVAL-DOC-04,Documents and records,Holders of the operations manual shall keep it up to date with the amendments they receive.
+EVAL-DOC-05,Documents and records,Mass and balance documentation shall be retained for at least 3 months.
+EVAL-DOC-06,Documents and records,The Accountable Manager shall ensure that all operations can be financed.
+EVAL-DOC-07,Documents and records,The flight manual of the helicopter shall be carried on every flight.
+EVAL-DOC-08,Documents and records,Occurrence reports shall be retained for at least 5 years.
