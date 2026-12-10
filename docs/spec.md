@@ -72,7 +72,7 @@ Three stages, each an ai-worker job taken from the SQS queue. The LLM proposes; 
 
 **② Planning: what to check (one LLM call, not an agent).** Input: the request + the requirement library (~40 items). Output: `[{requirement_id, include, reason}]`, biased toward inclusion, plus nearest excluded items. It pre-fills the checklist the user edits and approves (or picks by hand).
 
-**③ Assessment: is each requirement met? (LangGraph agent, Agentic RAG, one job each).** The agent splits the requirement into **obligations**, the separate duties it contains (e.g., "hold a 30-min fuel reserve" and "record it"). It then chooses each next step from what it has found so far. Its state holds every obligation's label, quotes and the queries already tried. Three tools:
+**③ Assessment: is each requirement met? (LangGraph agent, Agentic RAG, one job each).** The agent splits the requirement into **obligations**, the separate duties it contains (e.g., "hold a 30-min fuel reserve" and "record it"). It then chooses each next step from what it has found so far. Its state holds the requirement, the obligations, the investigation history (every tool call and result, so the evidence and the queries tried) and the tool-call count; every obligation is labeled once, at the end, from the whole history (decisions A21). Three tools:
 
 | Tool | Returns | Used to |
 |---|---|---|
