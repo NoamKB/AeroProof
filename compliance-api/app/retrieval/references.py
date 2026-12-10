@@ -12,6 +12,7 @@ The forms come from the M0 inspection of the real manuals:
   with neither a manual name, a section word nor a dotted number ("(0/+2/+4/+6)").
 """
 
+import itertools
 import re
 from dataclasses import dataclass
 
@@ -77,3 +78,18 @@ def parse_reference(ref: str) -> Reference:
     if path is None:
         return Reference(doc_type, None, "no section number")
     return Reference(doc_type, path)
+
+
+def path_variants(path: str) -> list[str]:
+    """The path as written first, then with parentheses added to or removed from each label below
+    a section: a reference may write "8.3.b.ix.B" for the item numbered "8.3.b.ix.(B)" (A20
+    limitation found in the M3 A15 check). Section numbers (8.3) never change."""
+    options = []
+    for i, part in enumerate(path.split(".")):
+        if i < 2 or DECIMAL.fullmatch(part):
+            options.append([part])
+        elif PARENTHESES.fullmatch(part):
+            options.append([part, part[1:-1]])  # (B) → B
+        else:
+            options.append([part, f"({part})"])  # B → (B)
+    return [".".join(parts) for parts in itertools.product(*options)]
