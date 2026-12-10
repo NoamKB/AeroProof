@@ -1,0 +1,125 @@
+[
+  {
+    "id": "C01", "requirement_ref": "EVAL-FUEL-01", "type": "single_section", "expected_status": "covered",
+    "obligations": [
+      {"text": "Final reserve fuel is sufficient for at least 30 minutes of holding at 1,500 ft above the destination.",
+       "expected_label": "covered", "expected_sections": ["OM-A 2.1.a"]}
+    ]
+  },
+  {
+    "id": "C02", "requirement_ref": "EVAL-FUEL-02", "type": "condition_or_exception", "expected_status": "partial",
+    "obligations": [
+      {"text": "Contingency fuel is at least 5% of the planned trip fuel.",
+       "expected_label": "covered", "expected_sections": ["OM-A 2.1.b"]},
+      {"text": "Contingency fuel is never less than the fuel for 5 minutes of holding.",
+       "expected_label": "not_found", "expected_sections": []}
+    ]
+  },
+  {
+    "id": "C03", "requirement_ref": "EVAL-FUEL-04", "type": "condition_or_exception", "expected_status": "possibly_non_compliant",
+    "obligations": [
+      {"text": "Refuelling with passengers on board is done only with the rotors stopped.",
+       "expected_label": "contradicted", "expected_sections": ["OM-A 2.2.a.i"]},
+      {"text": "A fire guard stands by during refuelling with passengers on board.",
+       "expected_label": "covered", "expected_sections": ["OM-A 2.2.a.ii"]}
+    ]
+  },
+  {
+    "id": "C04", "requirement_ref": "EVAL-FUEL-05", "type": "cross_reference", "expected_status": "covered",
+    "obligations": [
+      {"text": "Fuel records are retained for at least 3 months.",
+       "expected_label": "covered", "expected_sections": ["OM-A 2.1.f", "OM-A 4.1.c"]}
+    ]
+  },
+  {
+    "id": "C05", "requirement_ref": "EVAL-FTL-01", "type": "single_section", "expected_status": "possibly_non_compliant",
+    "obligations": [
+      {"text": "The maximum flight duty period does not exceed 13 hours.",
+       "expected_label": "contradicted", "expected_sections": ["OM-A 3.1.a"]}
+    ]
+  },
+  {
+    "id": "C06", "requirement_ref": "EVAL-NVG-01", "type": "spread_across_manuals", "expected_status": "covered",
+    "obligations": [
+      {"text": "NVG are used only by crew members trained in their use.",
+       "expected_label": "covered", "expected_sections": ["OM-A 2.3.a"]},
+      {"text": "Before each NVG flight the commander checks that the aircraft lighting is NVG compatible.",
+       "expected_label": "covered", "expected_sections": ["OM-C 2.1.a"]}
+    ]
+  },
+  {
+    "id": "C07", "requirement_ref": "EVAL-DOC-02", "type": "spread_across_manuals", "expected_status": "partial",
+    "obligations": [
+      {"text": "The journey log is carried on every flight.",
+       "expected_label": "covered", "expected_sections": ["OM-A 4.2.a.ii"]},
+      {"text": "Current charts for the planned route are carried on every flight.",
+       "expected_label": "covered", "expected_sections": ["OM-C 2.2.a"]},
+      {"text": "A certified copy of the air operator certificate is carried on every flight.",
+       "expected_label": "not_found", "expected_sections": []}
+    ]
+  },
+  {
+    "id": "C08", "requirement_ref": "EVAL-FTL-06", "type": "spread_across_manuals", "expected_status": "possibly_non_compliant",
+    "obligations": [
+      {"text": "Flight time and duty time records are retained for at least 24 months.",
+       "expected_label": "covered", "expected_sections": ["OM-A 4.1.b"]},
+      {"text": "Rest period records are retained for at least 24 months.",
+       "expected_label": "contradicted", "expected_sections": ["OM-C 3.1.b"]}
+    ]
+  },
+  {
+    "id": "C09", "requirement_ref": "EVAL-NVG-03", "type": "cross_reference", "expected_status": "covered",
+    "obligations": [
+      {"text": "Recurrent NVG training is completed every 12 months.",
+       "expected_label": "covered", "expected_sections": ["OM-A 2.3.b", "OM-D 2.2.b"]}
+    ]
+  },
+  {
+    "id": "C10", "requirement_ref": "EVAL-TRN-06", "type": "cross_reference", "expected_status": "partial",
+    "obligations": [
+      {"text": "Training records are retained for at least 3 years after the crew member leaves.",
+       "expected_label": "covered", "expected_sections": ["OM-D 3.1.a", "OM-A 4.1.d"]},
+      {"text": "Checking records are retained for at least 3 years after the crew member leaves.",
+       "expected_label": "not_found", "expected_sections": []}
+    ]
+  },
+  {
+    "id": "C11", "requirement_ref": "EVAL-FTL-05", "type": "condition_or_exception", "expected_status": "covered",
+    "obligations": [
+      {"text": "The commander may extend the flight duty period by at most 2 hours, and only in unforeseen circumstances.",
+       "expected_label": "covered", "expected_sections": ["OM-A 3.1.e.i"]},
+      {"text": "Each extension is reported to the operator.",
+       "expected_label": "covered", "expected_sections": ["OM-A 3.1.e.ii"]}
+    ]
+  },
+  {
+    "id": "C12", "requirement_ref": "EVAL-TRN-02", "type": "single_section", "expected_status": "partial",
+    "obligations": [
+      {"text": "Each pilot completes a line check every 12 months.",
+       "expected_label": "covered", "expected_sections": ["OM-D 1.2.a"]},
+      {"text": "The line check is conducted by a line check captain nominated by the operator.",
+       "expected_label": "not_found", "expected_sections": []}
+    ]
+  },
+  {
+    "id": "C13", "requirement_ref": "EVAL-DOC-08", "type": "single_section", "expected_status": "no_evidence_found",
+    "obligations": [
+      {"text": "Occurrence reports are retained for at least 5 years.",
+       "expected_label": "not_found", "expected_sections": []}
+    ]
+  },
+  {
+    "id": "C14", "requirement_ref": "EVAL-NVG-06", "type": "single_section", "expected_status": "no_evidence_found",
+    "obligations": [
+      {"text": "The operator defines weather minima for NVG operations.",
+       "expected_label": "not_found", "expected_sections": []}
+    ]
+  },
+  {
+    "id": "C15", "requirement_ref": "EVAL-FTL-08", "type": "single_section", "expected_status": "no_evidence_found",
+    "obligations": [
+      {"text": "Crew members have a procedure to report fatigue.",
+       "expected_label": "not_found", "expected_sections": []}
+    ]
+  }
+]

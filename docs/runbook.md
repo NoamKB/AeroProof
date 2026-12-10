@@ -179,6 +179,16 @@ read -s "OPENAI_API_KEY?OpenAI API key: "; echo; export OPENAI_API_KEY   # zsh; 
 EMBEDDINGS_FAKE=false dc up -d compliance-api                           # recreated with the real key
 ```
 
+**M4 evaluation dataset** (decisions D2, D3): generate the synthetic manuals, validate, then ingest them on
+a separate local stack (`-p aeroproof-m4`, its own database; stop the main stack first, the ports are the same):
+
+```bash
+uv run --project ai-worker python evals/m4_manuals.py /tmp/aeroproof-m4 --paths /tmp/aeroproof-m4/paths.json
+uv run --project compliance-api python evals/eval_dataset.py --requirements evals/datasets/requirements_m4.csv \
+  --cases evals/datasets/assessment_cases.json --manual-paths /tmp/aeroproof-m4/paths.json \
+  --planning data/planning_requests.json --planning-library data/requirements/ifr_library.csv   # expect: valid
+```
+
 Real manuals on the local stack only (decisions D1, R16): upload them from `data/` the same way; the real-corpus
 queries stay in `data/` (decisions D8).
 
