@@ -29,3 +29,14 @@ class JobFailed(Exception):
     def __init__(self, message: str, error_code: str = "job_failed"):
         super().__init__(message)
         self.error_code = error_code
+
+
+class ApiRejected(JobFailed):
+    """compliance-api refused the request (4xx other than 401): e.g. an unknown chunk id or an
+    empty query from the LLM. Still a JobFailed, so uncaught it fails the job as before; the agent
+    tools can catch it and tell the model instead (a retry would not change the answer)."""
+
+    def __init__(self, message: str, status_code: int, code: str | None):
+        super().__init__(message, "api_error")
+        self.status_code = status_code
+        self.code = code  # the envelope's error.code, e.g. chunk_not_found

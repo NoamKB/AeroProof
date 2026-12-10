@@ -6,6 +6,7 @@ production, fake ones for moto locally).
 """
 
 from functools import lru_cache
+from typing import Literal
 
 from pydantic_settings import BaseSettings
 
@@ -16,6 +17,16 @@ class Settings(BaseSettings):
     api_base_url: str = "http://compliance-api:8000"
     service_token: str = ""  # required: sent to /internal/* (decisions R14)
     git_sha: str = "dev"  # set by the Docker build; shown in /health
+
+    # Assessment agent (M5). Without ANTHROPIC_API_KEY an assess_requirement job fails (and is
+    # retried); ingestion does not need it
+    anthropic_api_key: str = ""
+    chat_model: str = "claude-opus-5-5"  # decisions A7
+    chat_effort: Literal["low", "medium", "high", "xhigh", "max"] = "high"
+    # Langfuse (decisions A6): tracing is off when the keys are empty (tests, local runs)
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
+    langfuse_host: str = "https://cloud.langfuse.com"
 
 
 @lru_cache

@@ -23,6 +23,13 @@ services:
       AWS_REGION: ${AWS_REGION:-}
       SQS_QUEUE_URL: ${SQS_QUEUE_URL:-}
       SERVICE_TOKEN: ${SERVICE_TOKEN:-}  # for /internal/* on compliance-api
+      # Assessment agent (M5); only the worker gets these. Locally they come from your shell
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CHAT_MODEL: ${CHAT_MODEL:-claude-opus-5-5}
+      CHAT_EFFORT: ${CHAT_EFFORT:-high}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_HOST: ${LANGFUSE_HOST:-https://cloud.langfuse.com}
     ports:
       - "127.0.0.1:8001:8001"  # /health for the deploy check only; not reachable from outside
     # docker stop: the consumer finishes its current long poll (up to 20 s) before exiting
