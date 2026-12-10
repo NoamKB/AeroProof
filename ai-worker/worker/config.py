@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     langfuse_public_key: str = ""
     langfuse_secret_key: str = ""
     langfuse_host: str = "https://cloud.langfuse.com"
+    # Keeps local, AWS and M6 evaluation traces apart in one Langfuse project (decisions A23);
+    # also prefixes the session id. Only these three: a typo stops the worker instead of
+    # sending traces to Langfuse's "default" environment
+    langfuse_tracing_environment: Literal["development", "production", "evaluation"] = "development"
 
 
 @lru_cache

@@ -30,6 +30,8 @@ services:
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
       LANGFUSE_HOST: ${LANGFUSE_HOST:-https://cloud.langfuse.com}
+      # development locally, evaluation for M6 runs; deploy.sh sets production on AWS (decisions A23)
+      LANGFUSE_TRACING_ENVIRONMENT: ${LANGFUSE_TRACING_ENVIRONMENT:-development}
       # Off: the Anthropic SDK's own OpenTelemetry span duplicates each ChatAnthropic generation in Langfuse
       # (decisions A23). LangChain tracing through the Langfuse callback is not affected
       ANTHROPIC_OPEN_TELEMETRY: "false"

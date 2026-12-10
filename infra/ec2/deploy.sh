@@ -71,10 +71,12 @@ umask 077
 aws ssm get-parameter --region "$REGION" --name "$PARAMETER" --with-decryption \
   --query Parameter.Value --output text > .env.new
 # IMAGE_REGISTRY is everything before "/<service>" in docker-compose.yml: the registry plus the
-# "aeroproof" namespace of the ECR repositories (aeroproof/compliance-api, aeroproof/ai-worker)
+# "aeroproof" namespace of the ECR repositories (aeroproof/compliance-api, aeroproof/ai-worker).
+# LANGFUSE_TRACING_ENVIRONMENT: this host's traces are "production" in Langfuse (decisions A23)
 {
   echo "IMAGE_REGISTRY=${REGISTRY}/aeroproof"
   echo "IMAGE_TAG=${SHA}"
+  echo "LANGFUSE_TRACING_ENVIRONMENT=production"
 } >> .env.new
 mv .env.new .env
 umask 022
