@@ -130,4 +130,5 @@ def execute_tools(state: State):
     }
 
 
-def finalize(): ...
+def finalize(state: State):
+    return {}
