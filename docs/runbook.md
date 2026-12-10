@@ -118,6 +118,12 @@ checks the public `/health`. It takes about 1 minute. Green means the deployment
 | DLQ above 0 | A job failed 3 times | 2b to read the error. Look at the message before deleting it |
 | Document stays `processing`, its job in the DLQ, worker log `could not report the failure` | The job's last attempt failed and the API was unreachable to record it. Since R20 the worker polls only while the API is ready, so this needs the API to fail *during* a job | Mark only that document `failed` through the status endpoint (an allowed step), from inside the worker container with SSM 2b: `python -c "import os, httpx2; print(httpx2.put('http://compliance-api:8000/internal/documents/<id>/status', headers={'Authorization': 'Bearer ' + os.environ['SERVICE_TOKEN']}, json={'status': 'failed', 'error_code': 'api_unreachable'}).json()['status'])"`. Upload the same file again (§7): a `failed` document is reset to `queued` with a new job. Once it is `ready`, delete only its message from the DLQ |
 | OpenAI `429 You have no credits remaining` in the API log; worker log `503 ... embeddings_unavailable`; after 3 attempts the document is `failed` with `error_code: api_error` | The OpenAI account is out of credits (the key itself is accepted) | Add credits (and keep the monthly limit, R10); recover the documents as in the row above if their jobs used all 3 attempts |
+| Worker log `ANTHROPIC_API_KEY is not set` (`model_not_configured`); run items get no finding | The worker started without the Anthropic key | Locally: start the worker from a shell that has the key (§6 "M5 real run"). The job is retried (R15), so a fix within about a minute saves it |
+| Worker log `job failed ... retryable=False` with `invalid_model_output` | The model's structured output was still invalid after the one repair attempt; the message was deleted, not retried (decisions R21) | Open the trace (`trace_id` in the log line before) to see the output. Until M7 the run item stays `queued`: create a new run for that requirement once the cause is fixed |
+| Worker log `LANGFUSE_PUBLIC_KEY or LANGFUSE_SECRET_KEY not set; agent runs untraced` | No Langfuse keys in the worker | Findings are still saved, without `trace_id`. Set both keys and recreate the worker |
+| Worker log `401` from Langfuse; no traces | The Langfuse keys were exported with literal quotation marks (`export LANGFUSE_SECRET_KEY="'sk-...'"`) or for the wrong region (`LANGFUSE_HOST`) | Export the bare values, check the host of your project, recreate the worker |
+| Trace or session totals show twice the tokens and cost; each model call has a child `anthropic.messages.create` | The Anthropic SDK's own OpenTelemetry span is on: the worker was started without `ANTHROPIC_OPEN_TELEMETRY: "false"` (in `docker-compose.yml` since 2026-12-11), or the traces are older (M5 run 3) | Recreate the worker from the current `docker-compose.yml`. For older traces, count only the `ChatAnthropic` generations |
+| Langfuse trace shows tokens but no cost | Langfuse has no price for the model name (e.g. `claude-opus-5-5`) | Add the model with the current Anthropic prices in Langfuse (Settings → Models); costs apply to new traces |
 | SSM `None` right after a start | The agent needs about a minute to connect | Wait, then repeat 2a |
 | Local containers restart with `PermissionError` on `/srv/app/...` | Files in your checkout are owner-only (`-rw-------`): `git pull` ran in a shell with `umask 077` (the SSM key procedure in `infra/README.md` sets it). The image keeps the mode, and its user cannot read them | `find . -type f -perm 600 -not -path "*/.venv/*" -not -path "./.git/*" -exec chmod go+r {} +`, then `dc build`. CI and CD build from a fresh checkout and are not affected |
 
@@ -188,6 +194,24 @@ uv run --project compliance-api python evals/eval_dataset.py --requirements eval
   --cases evals/datasets/assessment_cases.json --manual-paths /tmp/aeroproof-m4/paths.json \
   --planning data/planning_requests.json --planning-library data/requirements/ifr_library.csv   # expect: valid
 ```
+
+**M5 real run** (the agent with the real model on the M4 stack; it spends Anthropic tokens). Recreate only the
+worker, from a shell that has the keys, so it gets them; the API keeps its fake embeddings (the stored vectors
+are fake too). Then run three cases (one per path: single section, exception, cross-reference):
+
+```bash
+m4() { docker compose -p aeroproof-m4 -f docker-compose.yml -f docker-compose.local.yml "$@"; }
+read -s "ANTHROPIC_API_KEY?Anthropic API key: "; echo; export ANTHROPIC_API_KEY      # not echoed
+read -s "LANGFUSE_SECRET_KEY?Langfuse secret key: "; echo; export LANGFUSE_SECRET_KEY
+export LANGFUSE_PUBLIC_KEY=pk-lf-...  LANGFUSE_HOST=https://cloud.langfuse.com   # your project's region
+m4 up -d --build ai-worker
+uv run --project ai-worker python evals/m5_real_run.py C01 C03 C04   # waits for the 3 findings
+m4 logs ai-worker | grep -E "finding saved|job failed"
+```
+
+Each case prints the expected and the derived status, every obligation's proposed → verified label with quotes kept
+and dropped, and the Langfuse trace id. In Langfuse, the run is a session (`run-<id>`); each trace shows the
+decompose call, the agent turns with their tool calls, the finalize call, tokens and latency.
 
 Real manuals on the local stack only (decisions D1, R16): upload them from `data/` the same way; the real-corpus
 queries stay in `data/` (decisions D8).

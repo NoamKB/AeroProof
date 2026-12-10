@@ -24,11 +24,14 @@ class JobFailed(Exception):
     """The job could not be done. The message stays in the queue (retry, then the DLQ).
 
     error_code is what the API stores if this was the last attempt (e.g. download_failed).
+    retryable=False: another attempt cannot help (e.g. invalid_model_output after the repair
+    attempt, owner decision D3); the consumer treats this attempt as the last one.
     """
 
-    def __init__(self, message: str, error_code: str = "job_failed"):
+    def __init__(self, message: str, error_code: str = "job_failed", retryable: bool = True):
         super().__init__(message)
         self.error_code = error_code
+        self.retryable = retryable
 
 
 class ApiRejected(JobFailed):

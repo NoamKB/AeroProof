@@ -21,6 +21,8 @@ RUN uv sync --locked --no-dev --no-cache
 ENV PATH="/srv/.venv/bin:$PATH"
 
 COPY worker ./worker
+# Versioned agent prompts, read at run time (worker/agent/prompts.py)
+COPY prompts ./prompts
 
 # The commit this image was built from (CD passes --build-arg GIT_SHA=...)
 ARG GIT_SHA=dev
