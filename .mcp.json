@@ -17,6 +17,10 @@
         "--metadata",
         "AWS_REGION=eu-north-1"
       ]
+    },
+    "langfuse-docs": {
+      "type": "http",
+      "url": "https://langfuse.com/api/mcp"
     }
   }
 }
