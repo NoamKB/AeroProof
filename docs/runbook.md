@@ -122,6 +122,7 @@ checks the public `/health`. It takes about 1 minute. Green means the deployment
 | Worker log `job failed ... retryable=False` with `invalid_model_output` | The model's structured output was still invalid after the one repair attempt; the message was deleted, not retried (decisions R21) | Open the trace (`trace_id` in the log line before) to see the output. Until M7 the run item stays `queued`: create a new run for that requirement once the cause is fixed |
 | Worker log `LANGFUSE_PUBLIC_KEY or LANGFUSE_SECRET_KEY not set; agent runs untraced` | No Langfuse keys in the worker | Findings are still saved, without `trace_id`. Set both keys and recreate the worker |
 | Worker log `401` from Langfuse; no traces | The Langfuse keys were exported with literal quotation marks (`export LANGFUSE_SECRET_KEY="'sk-...'"`) or for the wrong region (`LANGFUSE_HOST`) | Export the bare values, check the host of your project, recreate the worker |
+| Worker restarts; log `ValidationError` for `langfuse_tracing_environment` | `LANGFUSE_TRACING_ENVIRONMENT` is not `development`, `production` or `evaluation` (decisions A23) | Fix the value in your shell (locally) or in `deploy.sh` (AWS), recreate the worker |
 | Trace or session totals show twice the tokens and cost; each model call has a child `anthropic.messages.create` | The Anthropic SDK's own OpenTelemetry span is on: the worker was started without `ANTHROPIC_OPEN_TELEMETRY: "false"` (in `docker-compose.yml` since 2026-12-11), or the traces are older (M5 run 3) | Recreate the worker from the current `docker-compose.yml`. For older traces, count only the `ChatAnthropic` generations |
 | Langfuse trace shows tokens but no cost | Langfuse has no price for the model name (e.g. `claude-opus-5-5`) | Add the model with the current Anthropic prices in Langfuse (Settings → Models); costs apply to new traces |
 | SSM `None` right after a start | The agent needs about a minute to connect | Wait, then repeat 2a |
@@ -210,8 +211,13 @@ m4 logs ai-worker | grep -E "finding saved|job failed"
 ```
 
 Each case prints the expected and the derived status, every obligation's proposed → verified label with quotes kept
-and dropped, and the Langfuse trace id. In Langfuse, the run is a session (`run-<id>`); each trace shows the
+and dropped, and the Langfuse trace id. In Langfuse, the run is a session (`development-run-<id>`, environment
+`development`; M5's run 3 is `run-3`, from before environments); each trace shows the
 decompose call, the agent turns with their tool calls, the finalize call, tokens and latency.
+
+**Langfuse environments** (decisions A23): local traces are `development` by default, AWS traces `production`
+(set by `deploy.sh`). M6 evaluation runs use `evaluation`: `export LANGFUSE_TRACING_ENVIRONMENT=evaluation`
+before `m4 up -d ai-worker`. Filter by environment in Langfuse; the session id carries it too.
 
 Real manuals on the local stack only (decisions D1, R16): upload them from `data/` the same way; the real-corpus
 queries stay in `data/` (decisions D8).
@@ -229,7 +235,8 @@ Tests, the same as CI runs them. Run each line from the repo root. use (command)
 
 Login and uploads never travel over the public plain-HTTP address (decisions R16). An SSM tunnel
 forwards a port on your Mac to port 80 on the server, inside the encrypted SSM connection.
-Use synthetic files and the throwaway reviewer password only.
+Use synthetic files and the throwaway reviewer password only. To run an assessment on AWS before M7 without the
+password, see "Assessment on AWS" at the end of this section (an operator-only check, owner decision 2026-12-11).
 
 **Once:** install the Session Manager plugin, which the tunnel needs.
 
@@ -311,7 +318,8 @@ shows findings, so the check ran in one SSM command inside the compliance-api co
 3. `POST /runs` for it.
 4. The finding and its evidence read from the database.
 
-Result: run 1 `covered`, 2/2 quotes verified, 0 dropped, Langfuse trace in session `run-1` with one
+Result: run 1 `covered`, 2/2 quotes verified, 0 dropped, Langfuse trace in session `run-1` (from before
+environments; new AWS runs are `production-run-<id>`, environment `production`) with one
 `ChatAnthropic` generation per model call; DLQ 0. Every assessment spends Anthropic tokens (about $0.09 for
 this one) and runs against every `ready` document: check first that only synthetic manuals are `ready`.
 

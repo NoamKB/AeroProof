@@ -96,6 +96,7 @@ def test_the_job_posts_the_agents_finding(fake_api, model):
 
 
 def test_every_model_and_tool_call_carries_the_run_metadata(fake_api, model, monkeypatch):
+    monkeypatch.setattr(get_settings(), "langfuse_tracing_environment", "production")
     handler = RecordingHandler()
     monkeypatch.setattr(jobs, "tracing_handler", lambda: handler)
     model(happy_script())
@@ -107,7 +108,7 @@ def test_every_model_and_tool_call_carries_the_run_metadata(fake_api, model, mon
     for _, metadata in handler.events:
         assert metadata["run_id"] == 5 and metadata["requirement_id"] == 3
         assert metadata["prompt_version"] == "assess_v1"
-        assert metadata["langfuse_session_id"] == "run-5"
+        assert metadata["langfuse_session_id"] == "production-run-5"  # prefixed: ids repeat
     [(_, body)] = fake_api.findings
     assert body["trace_id"] == "trace-1"  # the finding links to its trace (spec §7)
 

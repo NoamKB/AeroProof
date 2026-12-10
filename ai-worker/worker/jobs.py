@@ -85,13 +85,15 @@ def assess_requirement(payload: dict) -> None:
     run_item_id = payload["run_item_id"]
     requirement = payload["requirement"]
     settings = get_settings()
+    environment = settings.langfuse_tracing_environment
     handler = tracing_handler()
     config = {
         "run_name": "assess_requirement",
         "callbacks": [handler] if handler else [],
         # Inherited by every node, model and tool call of the trace (spec §5)
         "metadata": {
-            "langfuse_session_id": f"run-{payload['run_id']}",  # a run's items side by side
+            # a run's items side by side; run ids repeat across environments, so it is prefixed
+            "langfuse_session_id": f"{environment}-run-{payload['run_id']}",
             "langfuse_tags": [PROMPT_VERSION, settings.chat_model],
             "run_id": payload["run_id"],
             "run_item_id": run_item_id,

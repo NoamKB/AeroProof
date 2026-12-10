@@ -30,6 +30,7 @@ def langfuse_client() -> Langfuse | None:
         public_key=settings.langfuse_public_key,
         secret_key=settings.langfuse_secret_key,
         base_url=settings.langfuse_host,
+        environment=settings.langfuse_tracing_environment,
     )
 
 
