@@ -1,6 +1,6 @@
 from langchain_core.exceptions import OutputParserException
-from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import HumanMessage, SystemMessage
 
 from worker.agent.schemas import Decomposition
 from worker.agent.state import State
