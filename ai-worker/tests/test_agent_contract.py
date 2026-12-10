@@ -5,8 +5,8 @@ The contract (agreed 2026-12-10), the only thing these tests rely on:
 - `graph.invoke({"requirement": {...}})` takes the job's requirement (id, ref, topic, text,
   language) and returns a state whose "final" is a FinalAssessment.
 - Model calls, in order: one structured Decomposition; agent turns with the three tools bound
-  (search(query), read_section(chunk_id), follow_reference(ref)), a turn without tool calls
-  meaning done; one structured FinalAssessment.
+  (search(query), read_section(chunk_id), follow_reference(ref, from_chunk=None)), a turn
+  without tool calls meaning done; one structured FinalAssessment.
 - At most 10 tool calls in all. One repair attempt for an invalid structured output; a second
   failure raises JobFailed with error_code "invalid_model_output".
 The state, the nodes and the routing inside are free.
