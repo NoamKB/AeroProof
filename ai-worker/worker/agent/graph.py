@@ -18,7 +18,7 @@ def build_graph(model):
     builder.add_node("decompose", partial(decompose, model=model))
     builder.add_node("agent", partial(agent, model=model))
     builder.add_node("execute_tools", execute_tools)
-    builder.add_node("finalize", finalize)
+    builder.add_node("finalize", partial(finalize, model=model))
 
     # Fixed edges
     builder.add_edge(START, "decompose")

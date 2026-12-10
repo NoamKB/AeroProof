@@ -5,7 +5,7 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from pydantic import ValidationError
 
-from worker.agent.schemas import Decomposition
+from worker.agent.schemas import Decomposition, FinalAssessment
 from worker.agent.state import State
 from worker.agent.tools import tools
 from worker.errors import JobFailed
@@ -30,20 +30,11 @@ def decompose(state: State, model: BaseChatModel):
         Decomposition,
         method="json_schema",
     )
-    try:
-        result = structured_model.invoke(messages)
-
-    except OutputParserException as exc:
-        messages.append(
-            HumanMessage(content=f"Your previous output was invalid. Correct it.\n{exc}")
-        )
-        try:
-            result = structured_model.invoke(messages)
-        except OutputParserException as repair_exc:
-            raise JobFailed(
-                "Decomposition failed after one repair attempt",
-                "invalid_model_output",
-            ) from repair_exc
+    result = invoke_with_repair(
+        structured_model,
+        messages,
+        node_name="Decomposition",
+    )
 
     return {"obligations": result.obligations}
 
@@ -130,5 +121,53 @@ def execute_tools(state: State):
     }
 
 
-def finalize(state: State):
-    return {}
+def finalize(state: State, model: BaseChatModel):
+    messages = state["messages"] + [
+        HumanMessage(
+            content=(
+                "The investigation is complete. "
+                "Assess each obligation using only the collected evidence. "
+                "Return one assessment per obligation, preserving its original "
+                "text and order. "
+                "Use exact quotes from tool results with their chunk IDs. "
+                "Label an obligation as covered when the evidence supports it, "
+                "contradicted when the evidence is incompatible with it, "
+                "and not_found when sufficient evidence was not found. "
+                "Provide a suggested fix only when an obligation is not covered."
+            )
+        )
+    ]
+
+    structured_model = model.with_structured_output(
+        FinalAssessment,
+        method="json_schema",
+    )
+    result = invoke_with_repair(
+        structured_model,
+        messages,
+        node_name="Final assessment",
+    )
+
+    return {"final": result}
+
+
+def invoke_with_repair(structured_model, messages, node_name: str):
+    """Invoke a structured model with repair on invalid output.
+
+    If the first attempt fails, the model is prompted to correct its output
+    and invoked again. If the second attempt fails, a JobFailed is raised.
+    """
+    try:
+        return structured_model.invoke(messages)
+
+    except OutputParserException as exc:
+        repair_messages = messages + [
+            HumanMessage(content=f"Your previous output was invalid. Correct it.\n{exc}")
+        ]
+        try:
+            return structured_model.invoke(repair_messages)
+        except OutputParserException as repair_exc:
+            raise JobFailed(
+                f"{node_name} failed after one repair attempt",
+                "invalid_model_output",
+            ) from repair_exc

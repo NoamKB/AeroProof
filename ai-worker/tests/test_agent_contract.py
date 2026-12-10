@@ -174,11 +174,13 @@ def test_nothing_found_is_told_to_the_model(fake_api, call):
 
 
 def test_at_most_10_tool_calls(fake_api):
-    searches = [tool_calls(("search", {"query": f"fuel reserve {i}"})) for i in range(15)]
+    # The model never says it is done: after the 10th call the graph stops asking it (agreed
+    # design: routing goes straight to finalize), so the script holds exactly 10 search turns
+    searches = [tool_calls(("search", {"query": f"fuel reserve {i}"})) for i in range(10)]
     _, model = run([decomposition(RESERVE), *searches, final(assessed(RESERVE, "not_found"))])
 
     assert len(fake_api.calls) == 10
-    assert model.kinds[-1] == "FinalAssessment"  # the cap ends the search, not the assessment
+    assert model.kinds == ["Decomposition", *["agent"] * 10, "FinalAssessment"]
 
 
 def test_the_cap_counts_every_call_of_a_turn(fake_api):
@@ -187,8 +189,8 @@ def test_the_cap_counts_every_call_of_a_turn(fake_api):
     three = tool_calls(*[("search", {"query": f"fuel minutes {i}"}) for i in range(3)])
     _, model = run([decomposition(RESERVE), *nine, three, final(assessed(RESERVE, "not_found"))])
 
-    assert len(fake_api.calls) <= 10
-    assert model.kinds[-1] == "FinalAssessment"
+    assert len(fake_api.calls) == 10  # 9 + the first of the last 3; the other 2 are skipped
+    assert model.kinds == ["Decomposition", *["agent"] * 10, "FinalAssessment"]
 
 
 # --- structured output and schema repair: E1 + E4 ------------------------------------------------
