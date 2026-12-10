@@ -9,16 +9,27 @@ from worker.agent.nodes import (
     execute_tools,
     finalize,
 )
+from worker.agent.prompts import PROMPT_VERSION, load_prompts
 from worker.agent.state import State
 
+# LangGraph's step limit for one run: decompose, at most MAX_TOOL_CALLS rounds of agent +
+# execute_tools, one last agent turn, finalize; plus a margin. Follows the budget if it changes.
+RECURSION_LIMIT = 2 * MAX_TOOL_CALLS + 5
 
-def build_graph(model):
+
+def build_graph(model, prompt_version: str = PROMPT_VERSION):
+    """Build and compile the assessment workflow.
+
+    Connect decomposition, iterative investigation, and final
+    assessment, with conditional routing and a bounded tool budget.
+    """
+    prompts = load_prompts(prompt_version)
     builder = StateGraph(State)
     # Register nodes
-    builder.add_node("decompose", partial(decompose, model=model))
-    builder.add_node("agent", partial(agent, model=model))
+    builder.add_node("decompose", partial(decompose, model=model, prompts=prompts))
+    builder.add_node("agent", partial(agent, model=model, prompts=prompts))
     builder.add_node("execute_tools", execute_tools)
-    builder.add_node("finalize", partial(finalize, model=model))
+    builder.add_node("finalize", partial(finalize, model=model, prompts=prompts))
 
     # Fixed edges
     builder.add_edge(START, "decompose")
@@ -38,7 +49,7 @@ def build_graph(model):
         "execute_tools", route_after_tools, {"agent": "agent", "finalize": "finalize"}
     )
 
-    return builder.compile()
+    return builder.compile().with_config(recursion_limit=RECURSION_LIMIT)
 
 
 def route_after_agent(state: State) -> str:

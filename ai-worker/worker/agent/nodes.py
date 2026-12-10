@@ -11,7 +11,10 @@ from worker.agent.tools import tools
 from worker.errors import JobFailed
 
 
-def decompose(state: State, model: BaseChatModel):
+def decompose(state: State, model: BaseChatModel, prompts: dict[str, str]):
+    """Decompose a regulatory requirement into independent,
+    checkable obligations using structured LLM output.
+    """
     requirement = state["requirement"]
     requirement_text = (
         f"Reference: {requirement['ref']}\n"
@@ -19,11 +22,7 @@ def decompose(state: State, model: BaseChatModel):
         f"Requirement: {requirement['text']}"
     )
     messages = [
-        SystemMessage(
-            content="You are an expert regulatory compliance analyst. "
-            "Break the regulatory requirement into independent, "
-            "checkable obligations."
-        ),
+        SystemMessage(content=prompts["decompose"]),
         HumanMessage(content=requirement_text),
     ]
     structured_model = model.with_structured_output(
@@ -39,24 +38,25 @@ def decompose(state: State, model: BaseChatModel):
     return {"obligations": result.obligations}
 
 
-def agent(state: State, model: BaseChatModel):
-    # allow the model to know about the available tools
+def agent(state: State, model: BaseChatModel, prompts: dict[str, str]):
+    """Execute one investigation turn using the available tools.
+    Initialize the conversation on the first turn and preserve
+    the investigation history across subsequent turns.
+    """
     model_with_tools = model.bind_tools(tools)
 
     if not state["messages"]:
         # If there are no messages, we need to start the conversation with the model
+        requirement = state["requirement"]
+        obligations = "\n".join(f"{i}. {o}" for i, o in enumerate(state["obligations"], 1))
         messages = [
-            SystemMessage(
-                content="You are an expert regulatory compliance analyst. "
-                "Investigate the operator's manuals using the available tools. "
-                "Gather evidence for each obligation, including supporting "
-                "and contradicting evidence. "
-                "Stop when you have gathered sufficient evidence."
-            ),
+            SystemMessage(content=prompts["investigate"]),
             HumanMessage(
-                content=(
-                    f"Requirement: {state['requirement']['text']}\n"
-                    f"Obligations: {state['obligations']}"
+                content=prompts["opening"].format(
+                    ref=requirement["ref"],
+                    topic=requirement["topic"],
+                    text=requirement["text"],
+                    obligations=obligations,
                 )
             ),
         ]
@@ -76,6 +76,11 @@ tools_by_name = {tool.name: tool for tool in tools}
 
 
 def execute_tools(state: State):
+    """Execute requested tool calls within the remaining investigation budget.
+
+    Return a ToolMessage for every requested call, including rejected
+    and skipped calls, to preserve conversation consistency.
+    """
     last_message = state["messages"][-1]
     tool_calls = last_message.tool_calls
 
@@ -121,22 +126,14 @@ def execute_tools(state: State):
     }
 
 
-def finalize(state: State, model: BaseChatModel):
-    messages = state["messages"] + [
-        HumanMessage(
-            content=(
-                "The investigation is complete. "
-                "Assess each obligation using only the collected evidence. "
-                "Return one assessment per obligation, preserving its original "
-                "text and order. "
-                "Use exact quotes from tool results with their chunk IDs. "
-                "Label an obligation as covered when the evidence supports it, "
-                "contradicted when the evidence is incompatible with it, "
-                "and not_found when sufficient evidence was not found. "
-                "Provide a suggested fix only when an obligation is not covered."
-            )
-        )
-    ]
+def finalize(state: State, model: BaseChatModel, prompts: dict[str, str]):
+    """Convert the investigation history into a structured assessment.
+
+    Use collected evidence to assess each obligation without
+    performing additional tool calls. Evidence verification and
+    compliance status derivation are handled by the compliance API.
+    """
+    messages = state["messages"] + [HumanMessage(content=prompts["finalize"])]
 
     structured_model = model.with_structured_output(
         FinalAssessment,
@@ -167,7 +164,10 @@ def invoke_with_repair(structured_model, messages, node_name: str):
         try:
             return structured_model.invoke(repair_messages)
         except OutputParserException as repair_exc:
+            # Not retried (owner decision D3): another attempt would pay for the whole run again
+            # for the same kind of output, unlike a network or API failure
             raise JobFailed(
                 f"{node_name} failed after one repair attempt",
                 "invalid_model_output",
+                retryable=False,
             ) from repair_exc
