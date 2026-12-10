@@ -21,7 +21,7 @@ from app.auth import require_service
 from app.db import get_session
 from app.errors import ApiError
 from app.models import Chunk, Document
-from app.retrieval.references import parse_reference
+from app.retrieval.references import parse_reference, path_variants
 
 router = APIRouter(prefix="/internal", dependencies=[Depends(require_service)])
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -152,18 +152,25 @@ def resolve(
             )
     [document] = documents
 
-    chunks = list(
+    # The path as written first; on a miss, the same path with a label written with or without
+    # its parentheses (8.3.b.ix.B ↔ 8.3.b.ix.(B)). A path that exists in no form stays not found
+    for path in path_variants(reference.path):
+        chunks = chunks_at(session, document.id, path)
+        if chunks:
+            return section_out(document, path, chunks)
+    return not_found(f"{reference.path} does not exist in {document.doc_type}")
+
+
+def chunks_at(session: Session, document_id: int, path: str) -> list[Chunk]:
+    return list(
         session.scalars(
             select(Chunk)
             .where(
-                Chunk.document_id == document.id,
+                Chunk.document_id == document_id,
                 # A nested item inside a chunk (8.3.n.ii in chunk 8.3.n), or a whole section.
                 # paths @> ARRAY[path] can use the GIN index (= ANY(paths) cannot)
-                or_(Chunk.paths.contains([reference.path]), under(reference.path)),
+                or_(Chunk.paths.contains([path]), under(path)),
             )
             .order_by(Chunk.seq)
         )
     )
-    if not chunks:
-        return not_found(f"{reference.path} does not exist in {document.doc_type}")
-    return section_out(document, reference.path, chunks)

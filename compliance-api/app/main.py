@@ -9,10 +9,12 @@ from app.auth import router as auth_router
 from app.config import check_required_settings, get_settings
 from app.documents import router as documents_router
 from app.errors import register_error_handlers
+from app.findings import router as findings_router
 from app.health import router as health_router
 from app.internal import router as internal_router
 from app.requirements import router as requirements_router
 from app.retrieval import chunks, search, sections
+from app.runs import router as runs_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
@@ -30,7 +32,9 @@ app.include_router(health_router)
 app.include_router(auth_router)
 app.include_router(requirements_router)
 app.include_router(documents_router)
+app.include_router(runs_router)
 app.include_router(internal_router)
+app.include_router(findings_router)
 app.include_router(chunks.router)
 app.include_router(search.router)
 app.include_router(sections.router)

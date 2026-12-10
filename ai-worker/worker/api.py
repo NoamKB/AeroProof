@@ -10,13 +10,14 @@ from functools import lru_cache
 import httpx2
 
 from worker.config import get_settings
-from worker.errors import JobFailed
+from worker.errors import ApiRejected, JobFailed
 from worker.ingest.chunker import Chunk
 
 API_TIMEOUT_SECONDS = 10
 READY_TIMEOUT_SECONDS = 5
 DOWNLOAD_TIMEOUT_SECONDS = 60  # a 20 MB manual
 CHUNKS_TIMEOUT_SECONDS = 300  # the API embeds every chunk before answering (a few batches)
+SEARCH_TIMEOUT_SECONDS = 30  # the API embeds the query (one OpenAI call) before searching
 
 
 @lru_cache
@@ -42,10 +43,20 @@ def call_api(method: str, path: str, **kwargs) -> dict:
     except httpx2.HTTPError as exc:  # connection refused, timeout...
         raise JobFailed(f"{method} {path}: {exc}", "api_unreachable") from exc
     if response.is_error:
-        raise JobFailed(
-            f"{method} {path} -> {response.status_code}: {response.text[:300]}", "api_error"
-        )
+        message = f"{method} {path} -> {response.status_code}: {response.text[:300]}"
+        # 401 is our configuration (the service token), not the request: it fails the job
+        if 400 <= response.status_code < 500 and response.status_code != 401:
+            raise ApiRejected(message, response.status_code, error_code(response))
+        raise JobFailed(message, "api_error")
     return response.json()
+
+
+def error_code(response: httpx2.Response) -> str | None:
+    """error.code from the API's envelope ({error: {code, message, request_id}})."""
+    try:
+        return response.json()["error"]["code"]
+    except (ValueError, KeyError, TypeError):
+        return None
 
 
 def api_ready() -> bool:
@@ -89,3 +100,34 @@ def download(url: str) -> bytes:
         status = getattr(getattr(exc, "response", None), "status_code", "no response")
         raise JobFailed(f"download failed ({status})", "download_failed") from None
     return response.content
+
+
+# --- assessment agent (M5): its three tools, and the result -----------------------------------
+
+
+def search(query: str, top_k: int = 8) -> list[dict]:
+    """Hybrid search over every ready manual (api.md #10). Best first; each result has chunk_id,
+    doc_type, section_path, context, text and the ranks."""
+    body = {"query": query, "top_k": top_k}
+    return call_api("POST", "/internal/search", json=body, timeout=SEARCH_TIMEOUT_SECONDS)[
+        "results"
+    ]
+
+
+def read_section(chunk_id: int) -> dict:
+    """The level-1 section around a chunk (api.md #11). An unknown chunk_id → ApiRejected
+    (code chunk_not_found)."""
+    return call_api("GET", f"/internal/chunks/{chunk_id}/section")
+
+
+def resolve_reference(ref: str, from_chunk: int | None = None) -> dict:
+    """The section a typed reference points to (api.md #12). A reference that leads nowhere is
+    not an error: {found: false, reason}."""
+    params = {"ref": ref} | ({"from": from_chunk} if from_chunk is not None else {})
+    return call_api("GET", "/internal/sections/resolve", params=params)
+
+
+def post_finding(run_item_id: int, finding: dict) -> dict:
+    """Hand the agent's proposal to the API, which verifies quotes, derives the status and stores
+    it (api.md #13). Safe to repeat: the finding is replaced, or kept once reviewed."""
+    return call_api("POST", f"/internal/run-items/{run_item_id}/finding", json=finding)

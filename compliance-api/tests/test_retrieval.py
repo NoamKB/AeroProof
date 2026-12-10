@@ -368,6 +368,25 @@ def test_references_that_lead_nowhere_are_not_found(
     assert body["chunks"] == []
 
 
+@pytest.mark.parametrize(
+    "ref, found, section_path",
+    [
+        ("Part D 3.9.a.ix.B", True, "3.9.a.ix.(B)"),  # written without the parentheses (A20)
+        ("Part D 3.9.a.ix.(B)", True, "3.9.a.ix.(B)"),  # as numbered: unchanged
+        ("Part D 3.9.a.ix.C", False, None),  # exists in no form: still not found
+    ],
+)
+def test_a_label_written_without_its_parentheses_resolves(
+    worker_api, ingest, ref, found, section_path
+):
+    nested = ["3.9.a", "3.9.a.ix", "3.9.a.ix.(A)", "3.9.a.ix.(B)"]
+    ingest("OM-D", [chunk(0, "3.9.a", "a. Checks.\nix. Items.\n(B) Second item.", paths=nested)])
+
+    body = resolve(worker_api, ref)
+
+    assert (body["found"], body["section_path"]) == (found, section_path)
+
+
 def test_two_ready_documents_of_one_manual_are_ambiguous(worker_api, ingest):
     # One version of each manual (decisions A20): never pick one silently
     ingest("OM-A", OM_A)

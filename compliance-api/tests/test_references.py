@@ -3,7 +3,7 @@ invented."""
 
 import pytest
 
-from app.retrieval.references import parse_reference
+from app.retrieval.references import parse_reference, path_variants
 
 
 @pytest.mark.parametrize(
@@ -57,3 +57,23 @@ def test_words_after_the_number_are_not_items():
     # Letters are items only below a section (N.N): "of", "to", "above" are words
     assert parse_reference("section 8.3 to be read with 8.4").path == "8.3"
     assert parse_reference("Part A chapter 5 of the manual").path == "5"
+
+
+def test_path_variants_add_or_remove_parentheses_on_labels():
+    # As written first, so every reference that resolved before resolves the same way
+    assert path_variants("8.3.b.ix.B")[0] == "8.3.b.ix.B"
+    assert "8.3.b.ix.(B)" in path_variants("8.3.b.ix.B")  # the A20 / A15 form
+    assert "8.3.b.ii.A.I" in path_variants("8.3.b.ii.(A).I")  # and the other way round
+
+
+def test_path_variants_never_change_section_numbers():
+    assert path_variants("8.3") == ["8.3"]
+    assert path_variants("4.1.4.4") == ["4.1.4.4"]  # decimal levels: no labels
+    assert path_variants("8.3.n") == ["8.3.n", "8.3.(n)"]
+
+
+def test_path_variants_are_bounded():
+    # 2^n combinations: a deep path (from the LLM, up to 200 characters) must not explode
+    assert len(path_variants("8.3.b.ii.A.I")) == 16  # 4 labels: the deepest real numbering
+    deep = "8.3." + ".".join("abcdefghijklmnopqrstuvwxyz")
+    assert path_variants(deep) == [deep]  # too many labels: only as written
