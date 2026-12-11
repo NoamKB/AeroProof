@@ -219,6 +219,40 @@ decompose call, the agent turns with their tool calls, the finalize call, tokens
 (set by `deploy.sh`). M6 evaluation runs use `evaluation`: `export LANGFUSE_TRACING_ENVIRONMENT=evaluation`
 before `m4 up -d ai-worker`. Filter by environment in Langfuse; the session id carries it too.
 
+**M6 evaluation** (decisions A24; spends Anthropic tokens, about $1.5 per agent configuration and $0.5
+for the baseline). A separate stack `-p aeroproof-m6` with **real embeddings**; stop the M4 stack first (same
+ports; `stop` keeps its database). Every command from the repo root, in one shell that has the keys:
+
+```bash
+m4() { docker compose -p aeroproof-m4 -f docker-compose.yml -f docker-compose.local.yml "$@"; }
+m6() { docker compose -p aeroproof-m6 -f docker-compose.yml -f docker-compose.local.yml "$@"; }
+m4 stop
+read -s "OPENAI_API_KEY?OpenAI API key: "; echo; export OPENAI_API_KEY
+read -s "ANTHROPIC_API_KEY?Anthropic API key: "; echo; export ANTHROPIC_API_KEY
+read -s "LANGFUSE_SECRET_KEY?Langfuse secret key: "; echo; export LANGFUSE_SECRET_KEY
+export LANGFUSE_PUBLIC_KEY=pk-lf-...  LANGFUSE_HOST=https://cloud.langfuse.com
+export EMBEDDINGS_FAKE=false LANGFUSE_TRACING_ENVIRONMENT=evaluation
+
+m6 build
+m6 up -d --wait db
+m6 run --rm --no-deps compliance-api alembic upgrade head
+ASSESS_PROMPT_VERSION=baseline_v1 m6 up -d
+uv run --project ai-worker python evals/m4_manuals.py /tmp/aeroproof-m4
+uv run --project ai-worker python evals/run_eval.py setup --manuals /tmp/aeroproof-m4   # 3 manuals ready
+
+uv run --project ai-worker python evals/run_eval.py run --config baseline_v1
+ASSESS_PROMPT_VERSION=assess_v1 m6 up -d ai-worker      # recreated with the other configuration
+uv run --project ai-worker python evals/run_eval.py run --config assess_v1
+uv run --project ai-worker python evals/run_eval.py report     # evals/results/m6_results.md
+```
+
+`run` first checks the stack (the worker's `ASSESS_PROMPT_VERSION` equals `--config`, environment `evaluation`,
+SDK spans off; the API's real embeddings) and stops before spending anything if one is wrong. It then waits for the
+15 findings, reads each trace's latency, cost and calls from Langfuse, adds the scores `status_correct`,
+`evidence_completeness` and `quote_verification_rate` to the traces, and writes `evals/results/m6_<config>.json`.
+Each configuration is one Langfuse session, `evaluation-run-<id>`. A missing finding means a failed job: see
+`m6 logs ai-worker`. Afterwards `m6 stop` (`m6 down -v` deletes this stack's database).
+
 Real manuals on the local stack only (decisions D1, R16): upload them from `data/` the same way; the real-corpus
 queries stay in `data/` (decisions D8).
 

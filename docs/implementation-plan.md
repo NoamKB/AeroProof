@@ -28,7 +28,7 @@ This is a living plan. Milestones are fixed; the detailed tasks of each mileston
 compliance-api/   app/{auth,requirements,documents,runs,findings,review,export,retrieval,internal}/ · alembic/ · tests/
 ai-worker/        worker/{consumer.py, api_client.py, ingest/, planning/, agent/{state,nodes,tools,graph}.py} · prompts/ · tests/
 frontend/         Next.js app
-evals/            datasets/ · run_eval.py · baseline.py · metrics.py · results/
+evals/            datasets/ · run_eval.py · metrics.py · results/   (the M6 baseline runs in the worker: worker/agent/baseline.py, A24)
 infra/            AWS setup scripts + README (CLI, no Terraform)
 .github/workflows/ ci.yaml · cd.yaml          docker-compose.yml          data/ (git-ignored)
 ```
@@ -140,7 +140,9 @@ infra/            AWS setup scripts + README (CLI, no Terraform)
 - **Order:** run baseline + V1 → read V1 traces → write V2 for the failures actually seen → run V2.
 - **Owner:** baseline, metric definitions, trace analysis, V2. **Delegated:** script plumbing, report formatting.
 - **Measurement (owner, 2026-12-11):** the same model instrumentation in all three configurations (the model is called through `ChatAnthropic` with the Langfuse callback, in the process that has `ANTHROPIC_OPEN_TELEMETRY=false`), so each model call is one generation; eval runs trace into the `evaluation` environment (`LANGFUSE_TRACING_ENVIRONMENT=evaluation`); latency is the assessment's own execution time, without SQS queue time; costs are Langfuse estimates (tokens × Langfuse's model price), reported as such and not reconciled with Anthropic billing. Verify the M5 tracing fix on the first eval run (M5 status, "Every model call was traced twice").
-- **Done when:** a committed results table for all three configurations, read per case type, with links to the Langfuse dataset runs.
+- **Done when:** a committed results table for all three configurations, read per case type, with links to each configuration's Langfuse session (`evaluation-run-<id>`), whose traces carry the per-case scores (`status_correct`, `evidence_completeness`, `quote_verification_rate`). Langfuse dataset runs are not used: attaching existing traces to a dataset run (`POST /dataset-run-items`) is deprecated, and the SDK's experiment runner would time the harness waiting on SQS, not the assessment (owner, 2026-12-11).
+- **Agreed (owner, 2026-12-11):** Claude implements the Owner parts; the owner approves the metric definitions (`evals/metrics.py`) and the V2 changes before the V2 run. Configuration chosen by the worker setting `ASSESS_PROMPT_VERSION`, no API change (A24). Eval stack: a separate local project `aeroproof-m6` with real embeddings (the M4 stack is stopped, not deleted). One run per configuration. Baseline: the requirement text as the one query, top 8, no decomposition, the same schema and repair. Langfuse links committed in the results. **No change to the production prompt until the owner has compared all three configurations on every metric** (accuracy, evidence completeness, quote verification, cost, latency).
+- **Files:** `ai-worker/worker/agent/baseline.py`, `ai-worker/prompts/baseline_v1.md`, `ASSESS_PROMPT_VERSION` (worker settings, `docker-compose.yml`), `evals/metrics.py`, `evals/run_eval.py` (`setup`, `run`, `report`), `evals/results/`; runbook §6 "M6 evaluation".
 
 ### M7 — Product flow: planning, runs, review, export
 - **Build:** planning call (FR-4), run lifecycle and per-item jobs with progress (FR-5), matrix and finding detail endpoints (FR-6/7), review with audit log (FR-8), XLSX export (FR-9), item retry.

@@ -20,3 +20,24 @@ def test_a_version_missing_a_section_is_refused(tmp_path, monkeypatch):
 
     with pytest.raises(ValueError, match="finalize"):
         load_prompts("broken")
+
+
+def test_every_configurable_version_loads():
+    """Each value ASSESS_PROMPT_VERSION accepts has its file and sections (M6)."""
+    from typing import get_args
+
+    from worker.config import Settings
+
+    versions = get_args(Settings.model_fields["assess_prompt_version"].annotation)
+
+    assert "assess_v1" in versions and "baseline_v1" in versions
+    for version in versions:
+        assert all(load_prompts(version).values())
+
+
+def test_the_baseline_has_its_own_sections_and_the_context_fills_in():
+    baseline = load_prompts("baseline_v1")
+
+    assert baseline.keys() == prompts.BASELINE_SECTIONS
+    context = baseline["context"].format(ref="R-1", topic="Fuel", text="Hold fuel.", results="[]")
+    assert "R-1" in context and "Hold fuel." in context and "[]" in context

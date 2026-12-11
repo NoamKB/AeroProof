@@ -14,9 +14,10 @@ Delivery is at-least-once: every job must be safe to run twice.
 import logging
 
 from worker import api
+from worker.agent.baseline import build_baseline_graph
 from worker.agent.graph import build_graph
 from worker.agent.model import chat_model
-from worker.agent.prompts import PROMPT_VERSION
+from worker.agent.prompts import is_baseline
 from worker.agent.tracing import flush_traces, tracing_handler
 from worker.config import get_settings
 from worker.errors import JobFailed
@@ -86,6 +87,7 @@ def assess_requirement(payload: dict) -> None:
     requirement = payload["requirement"]
     settings = get_settings()
     environment = settings.langfuse_tracing_environment
+    prompt_version = settings.assess_prompt_version  # the agent's prompt, or the M6 baseline
     handler = tracing_handler()
     config = {
         "run_name": "assess_requirement",
@@ -94,16 +96,17 @@ def assess_requirement(payload: dict) -> None:
         "metadata": {
             # a run's items side by side; run ids repeat across environments, so it is prefixed
             "langfuse_session_id": f"{environment}-run-{payload['run_id']}",
-            "langfuse_tags": [PROMPT_VERSION, settings.chat_model],
+            "langfuse_tags": [prompt_version, settings.chat_model],
             "run_id": payload["run_id"],
             "run_item_id": run_item_id,
             "requirement_id": requirement["id"],
             "requirement_ref": requirement["ref"],
-            "prompt_version": PROMPT_VERSION,
+            "prompt_version": prompt_version,
             "model": settings.chat_model,
         },
     }
-    graph = build_graph(chat_model(), PROMPT_VERSION)
+    build = build_baseline_graph if is_baseline(prompt_version) else build_graph
+    graph = build(chat_model(), prompt_version)
     try:
         state = graph.invoke({"requirement": requirement}, config=config)
     except Exception:
@@ -116,7 +119,7 @@ def assess_requirement(payload: dict) -> None:
     trace_id = handler.last_trace_id if handler else None
     finding = state["final"].model_dump() | {
         "model": settings.chat_model,
-        "prompt_version": PROMPT_VERSION,
+        "prompt_version": prompt_version,
         "trace_id": trace_id,
     }
     stored = api.post_finding(run_item_id, finding)
