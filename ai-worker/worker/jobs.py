@@ -25,7 +25,7 @@ from worker.ingest import Block
 from worker.ingest.chunker import chunk_blocks
 from worker.ingest.docx_parser import parse_docx
 from worker.ingest.pdf_parser import parse_pdf
-from worker.planning import PLAN_PROMPT_VERSION, plan
+from worker.planning import plan
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +90,7 @@ def plan_run(payload: dict) -> None:
     """
     run_id = payload["run_id"]
     settings = get_settings()
+    version = settings.plan_prompt_version
     handler = tracing_handler()
     config = {
         "run_name": "plan_run",
@@ -97,15 +98,15 @@ def plan_run(payload: dict) -> None:
         "metadata": {
             # the same session as the run's assessments (A23)
             "langfuse_session_id": f"{settings.langfuse_tracing_environment}-run-{run_id}",
-            "langfuse_tags": [PLAN_PROMPT_VERSION, settings.chat_model],
+            "langfuse_tags": [version, settings.chat_model],
             "run_id": run_id,
-            "prompt_version": PLAN_PROMPT_VERSION,
+            "prompt_version": version,
             "model": settings.chat_model,
             "library_size": len(payload["library"]),
         },
     }
     try:
-        items = plan(chat_model(), payload["request_text"], payload["library"], config)
+        items = plan(chat_model(), payload["request_text"], payload["library"], config, version)
     finally:
         flush_traces()
     result = api.put_plan(run_id, items)

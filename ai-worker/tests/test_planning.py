@@ -1,11 +1,14 @@
 """Planning (M7): one structured call, the proposal checked against the library, the plan_run job.
 Scripted model, no network. All text invented."""
 
+from typing import get_args
+
 import pytest
 from tests.fakes import ScriptedModel, Structured
 
 from worker import jobs
 from worker.agent.prompts import load_prompts
+from worker.config import Settings
 from worker.errors import JobFailed
 from worker.planning import PlanProposal, plan
 
@@ -28,8 +31,12 @@ def proposal(*items) -> Structured:
     )
 
 
-def test_the_prompt_has_its_sections_and_fills_in():
-    prompts = load_prompts("plan_v1")
+PLAN_VERSIONS = get_args(Settings.model_fields["plan_prompt_version"].annotation)
+
+
+@pytest.mark.parametrize("version", PLAN_VERSIONS)
+def test_every_configurable_prompt_has_its_sections_and_fills_in(version):
+    prompts = load_prompts(version)
 
     request = prompts["request"].format(request="Check fuel", count=3, library="[11] EVAL-F1")
 

@@ -13,10 +13,9 @@ from pydantic import BaseModel, Field
 
 from worker.agent.nodes import invoke_with_repair
 from worker.agent.prompts import load_prompts
+from worker.config import get_settings
 
 logger = logging.getLogger(__name__)
-
-PLAN_PROMPT_VERSION = "plan_v1"
 
 
 class PlanItem(BaseModel):
@@ -49,9 +48,16 @@ def checked(proposal: PlanProposal, library: list[dict]) -> list[dict]:
     return items
 
 
-def plan(model, request_text: str, library: list[dict], config: dict | None = None) -> list[dict]:
-    """The proposal as [{requirement_id, include, reason}], checked against the library."""
-    prompts = load_prompts(PLAN_PROMPT_VERSION)
+def plan(
+    model,
+    request_text: str,
+    library: list[dict],
+    config: dict | None = None,
+    prompt_version: str | None = None,
+) -> list[dict]:
+    """The proposal as [{requirement_id, include, reason}], checked against the library.
+    prompt_version: a plan_* prompt; by default the PLAN_PROMPT_VERSION setting."""
+    prompts = load_prompts(prompt_version or get_settings().plan_prompt_version)
     messages = [
         SystemMessage(prompts["select"]),
         HumanMessage(

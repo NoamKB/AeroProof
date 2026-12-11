@@ -270,12 +270,15 @@ worker's planner in this process over the local `data/requirements/ifr_library.c
 ```bash
 export LANGFUSE_TRACING_ENVIRONMENT=evaluation
 uv run --project ai-worker python evals/run_planning_eval.py --check   # free: sizes, and what is sent
-uv run --project ai-worker python evals/run_planning_eval.py           # paid
+uv run --project ai-worker python evals/run_planning_eval.py           # paid, plan_v2 (the default, A27)
+PLAN_PROMPT_VERSION=plan_v1 uv run --project ai-worker python evals/run_planning_eval.py   # paid, plan_v1
 ```
 
 Each call sends the planner prompt, the request and every library row to Anthropic, and to Langfuse (session
-`evaluation-planning-<time>`). Per-request results go to `data/planning_eval_results.json` (local, git-ignored);
-commit only the printed aggregate (recall, precision), never request text or requirement references.
+`evaluation-planning-<time>`, tagged with the prompt version). Per-request results go to
+`data/planning_eval_results_<version>.json` (local, git-ignored; the first V1 run wrote `planning_eval_results.json`).
+Commit only the printed aggregate (recall, precision, recall with suggestions, included and suggested counts), never
+request text or requirement references. The script turns the Anthropic SDK's own spans off as the worker does (A23).
 
 Real manuals on the local stack only (decisions D1, R16): upload them from `data/` the same way; the real-corpus
 queries stay in `data/` (decisions D8).
