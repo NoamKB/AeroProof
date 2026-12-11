@@ -91,3 +91,23 @@ def test_no_quotes_at_all_has_no_verification_rate():
     rows = [metrics.case_row(NO_EVIDENCE, finding("no_evidence_found", kept=0), trace())]
 
     assert metrics.summarize(rows)["quote_verification_rate"] is None
+
+
+def test_false_compliance_and_missed_evidence_are_counted_apart():
+    rows = [
+        # partial expected, covered derived, all evidence cited: a false claim, nothing missed
+        metrics.case_row(
+            SPREAD_PARTIAL, finding("covered", {"OM-A 4.2.a.ii", "OM-C 2.2.a"}), trace()
+        ),  # fmt: skip
+        # covered expected, nothing found: no false claim, all evidence missed (completeness 0.0)
+        metrics.case_row(SINGLE, finding("no_evidence_found", kept=0), trace()),
+        # no evidence expected and none claimed: neither
+        metrics.case_row(NO_EVIDENCE, finding("no_evidence_found", kept=0), trace()),
+        # covered and correct, complete: neither
+        metrics.case_row(CROSS_REF, finding("covered", {"OM-A 4.1.c"}), trace()),
+    ]
+
+    summary = metrics.summarize(rows)
+
+    assert summary["false_full_compliance"] == ["C07"]
+    assert summary["missed_evidence"] == ["C01"]

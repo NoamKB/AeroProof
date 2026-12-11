@@ -11,6 +11,12 @@ Definitions (approved by the owner, 2026-12-11; docs/implementation-plan.md, M6)
 - quote-verification rate: quotes kept by compliance-api / quotes the model proposed (kept +
   dropped), pooled over all cases.
 - latency: the assessment's own trace duration (no SQS queue time); cost: Langfuse's estimate.
+
+The two errors with different product consequences, counted apart (owner, 2026-12-11):
+- false claim of full compliance: the derived status is covered but the expected one is not. The
+  reviewer is told a requirement is met when it is not: the costly error.
+- missed evidence: the case expects evidence and not all of it is cited (evidence completeness
+  below 1). The reviewer has to find it: more work, but no false assurance.
 """
 
 from statistics import mean
@@ -84,6 +90,14 @@ def summarize(rows: list[dict]) -> dict:
     for case_type in CASE_TYPES:
         typed = [r for r in rows if r["type"] == case_type]
         by_type[case_type] = {"correct": sum(r["correct"] for r in typed), "total": len(typed)}
+    false_full = [
+        r["case"] for r in rows if r["status"] == "covered" and r["expected_status"] != "covered"
+    ]
+    missed = [
+        r["case"]
+        for r in rows
+        if r["evidence_completeness"] is not None and r["evidence_completeness"] < 1.0
+    ]
     confusion = {e: {d: 0 for d in STATUSES} for e in STATUSES}
     for r in rows:
         confusion[r["expected_status"]][r["status"]] += 1
@@ -93,6 +107,8 @@ def summarize(rows: list[dict]) -> dict:
         "accuracy": sum(r["correct"] for r in rows) / len(rows),
         "by_type": by_type,
         "confusion": confusion,
+        "false_full_compliance": false_full,
+        "missed_evidence": missed,
         "evidence_completeness": mean(completeness) if completeness else None,
         "quote_verification_rate": kept / proposed if proposed else None,
         "quotes_kept": kept,
