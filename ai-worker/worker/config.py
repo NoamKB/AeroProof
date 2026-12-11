@@ -23,6 +23,12 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     chat_model: str = "claude-opus-5-5"  # decisions A7
     chat_effort: Literal["low", "medium", "high", "xhigh", "max"] = "high"
+    # Which assessment runs for every assess_requirement job (M6, decisions A24): an agent prompt
+    # version, or the Simple RAG baseline. The value is stored on each finding as prompt_version.
+    # Production default assess_v2 (decisions A25); keep it equal to prompts.PROMPT_VERSION
+    assess_prompt_version: Literal["assess_v1", "baseline_v1", "assess_v2", "baseline_v2"] = (
+        "assess_v2"
+    )
     # Langfuse (decisions A6): tracing is off when the keys are empty (tests, local runs)
     langfuse_public_key: str = ""
     langfuse_secret_key: str = ""

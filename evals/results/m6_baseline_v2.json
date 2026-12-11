@@ -1,0 +1,444 @@
+{
+  "config": "baseline_v2",
+  "model": "claude-opus-5-5",
+  "run_id": 3,
+  "date": "2026-12-11",
+  "langfuse_session": "evaluation-run-3",
+  "langfuse_url": "https://cloud.langfuse.com/project/cmxi20ybc02qaad0eadrf1mm2/sessions/evaluation-run-3",
+  "summary": {
+    "cases": 15,
+    "correct": 15,
+    "accuracy": 1.0,
+    "by_type": {
+      "single_section": {
+        "correct": 6,
+        "total": 6
+      },
+      "spread_across_manuals": {
+        "correct": 3,
+        "total": 3
+      },
+      "cross_reference": {
+        "correct": 3,
+        "total": 3
+      },
+      "condition_or_exception": {
+        "correct": 3,
+        "total": 3
+      }
+    },
+    "confusion": {
+      "covered": {
+        "covered": 5,
+        "partial": 0,
+        "possibly_non_compliant": 0,
+        "no_evidence_found": 0
+      },
+      "partial": {
+        "covered": 0,
+        "partial": 4,
+        "possibly_non_compliant": 0,
+        "no_evidence_found": 0
+      },
+      "possibly_non_compliant": {
+        "covered": 0,
+        "partial": 0,
+        "possibly_non_compliant": 3,
+        "no_evidence_found": 0
+      },
+      "no_evidence_found": {
+        "covered": 0,
+        "partial": 0,
+        "possibly_non_compliant": 0,
+        "no_evidence_found": 3
+      }
+    },
+    "false_full_compliance": [],
+    "missed_evidence": [],
+    "evidence_completeness": 1.0,
+    "quote_verification_rate": 1.0,
+    "quotes_kept": 23,
+    "quotes_proposed": 23,
+    "mean_latency_s": 5.1466666666666665,
+    "max_latency_s": 7.8,
+    "mean_cost_usd": 0.023006666666666665,
+    "total_cost_usd": 0.3451,
+    "mean_model_calls": 1,
+    "mean_tool_calls": 1
+  },
+  "cases": [
+    {
+      "case": "C01",
+      "requirement_ref": "EVAL-FUEL-01",
+      "type": "single_section",
+      "expected_status": "covered",
+      "status": "covered",
+      "correct": true,
+      "expected_evidence": [
+        "OM-A 2.1.a"
+      ],
+      "cited_expected": [
+        "OM-A 2.1.a"
+      ],
+      "evidence_completeness": 1.0,
+      "quotes_kept": 1,
+      "quotes_dropped": 0,
+      "trace_id": "ba817b6b475d8e126b9a09eb6d79ca59",
+      "latency_s": 5.1,
+      "cost_usd": 0.0209,
+      "model_calls": 1,
+      "tool_calls": 1,
+      "input_tokens": 3295,
+      "output_tokens": 386,
+      "sdk_spans": 0
+    },
+    {
+      "case": "C02",
+      "requirement_ref": "EVAL-FUEL-02",
+      "type": "condition_or_exception",
+      "expected_status": "partial",
+      "status": "partial",
+      "correct": true,
+      "expected_evidence": [
+        "OM-A 2.1.b"
+      ],
+      "cited_expected": [
+        "OM-A 2.1.b"
+      ],
+      "evidence_completeness": 1.0,
+      "quotes_kept": 1,
+      "quotes_dropped": 0,
+      "trace_id": "cc05d9d8f82505c958509c6cb0cca1e6",
+      "latency_s": 6.0,
+      "cost_usd": 0.0259,
+      "model_calls": 1,
+      "tool_calls": 1,
+      "input_tokens": 3295,
+      "output_tokens": 637,
+      "sdk_spans": 0
+    },
+    {
+      "case": "C03",
+      "requirement_ref": "EVAL-FUEL-04",
+      "type": "condition_or_exception",
+      "expected_status": "possibly_non_compliant",
+      "status": "possibly_non_compliant",
+      "correct": true,
+      "expected_evidence": [
+        "OM-A 2.2.a.i",
+        "OM-A 2.2.a.ii"
+      ],
+      "cited_expected": [
+        "OM-A 2.2.a.i",
+        "OM-A 2.2.a.ii"
+      ],
+      "evidence_completeness": 1.0,
+      "quotes_kept": 2,
+      "quotes_dropped": 0,
+      "trace_id": "01931c0a844eef47f8018ebe813b5de2",
+      "latency_s": 4.9,
+      "cost_usd": 0.0234,
+      "model_calls": 1,
+      "tool_calls": 1,
+      "input_tokens": 3334,
+      "output_tokens": 505,
+      "sdk_spans": 0
+    },
+    {
+      "case": "C04",
+      "requirement_ref": "EVAL-FUEL-05",
+      "type": "cross_reference",
+      "expected_status": "covered",
+      "status": "covered",
+      "correct": true,
+      "expected_evidence": [
+        "OM-A 4.1.c"
+      ],
+      "cited_expected": [
+        "OM-A 4.1.c"
+      ],
+      "evidence_completeness": 1.0,
+      "quotes_kept": 2,
+      "quotes_dropped": 0,
+      "trace_id": "84b09b5096bcf054c55dec83e1247934",
+      "latency_s": 3.8,
+      "cost_usd": 0.0186,
+      "model_calls": 1,
+      "tool_calls": 1,
+      "input_tokens": 3176,
+      "output_tokens": 294,
+      "sdk_spans": 0
+    },
+    {
+      "case": "C05",
+      "requirement_ref": "EVAL-FTL-01",
+      "type": "single_section",
+      "expected_status": "possibly_non_compliant",
+      "status": "possibly_non_compliant",
+      "correct": true,
+      "expected_evidence": [
+        "OM-A 3.1.a"
+      ],
+      "cited_expected": [
+        "OM-A 3.1.a"
+      ],
+      "evidence_completeness": 1.0,
+      "quotes_kept": 2,
+      "quotes_dropped": 0,
+      "trace_id": "d9f516215176e47f390aed65d3c64e72",
+      "latency_s": 4.6,
+      "cost_usd": 0.0226,
+      "model_calls": 1,
+      "tool_calls": 1,
+      "input_tokens": 3230,
+      "output_tokens": 483,
+      "sdk_spans": 0
+    },
+    {
+      "case": "C06",
+      "requirement_ref": "EVAL-NVG-01",
+      "type": "spread_across_manuals",
+      "expected_status": "covered",
+      "status": "covered",
+      "correct": true,
+      "expected_evidence": [
+        "OM-A 2.3.a",
+        "OM-C 2.1.a"
+      ],
+      "cited_expected": [
+        "OM-A 2.3.a",
+        "OM-C 2.1.a"
+      ],
+      "evidence_completeness": 1.0,
+      "quotes_kept": 2,
+      "quotes_dropped": 0,
+      "trace_id": "4b69122b93eecfcdf22ade6335d9bd2f",
+      "latency_s": 7.8,
+      "cost_usd": 0.0294,
+      "model_calls": 1,
+      "tool_calls": 1,
+      "input_tokens": 3258,
+      "output_tokens": 816,
+      "sdk_spans": 0
+    },
+    {
+      "case": "C07",
+      "requirement_ref": "EVAL-DOC-02",
+      "type": "spread_across_manuals",
+      "expected_status": "partial",
+      "status": "partial",
+      "correct": true,
+      "expected_evidence": [
+        "OM-A 4.2.a.ii",
+        "OM-C 2.2.a"
+      ],
+      "cited_expected": [
+        "OM-A 4.2.a.ii",
+        "OM-C 2.2.a"
+      ],
+      "evidence_completeness": 1.0,
+      "quotes_kept": 2,
+      "quotes_dropped": 0,
+      "trace_id": "a831ecd8e72c8676399b3e95bfc7b5f2",
+      "latency_s": 7.8,
+      "cost_usd": 0.0261,
+      "model_calls": 1,
+      "tool_calls": 1,
+      "input_tokens": 3289,
+      "output_tokens": 645,
+      "sdk_spans": 0
+    },
+    {
+      "case": "C08",
+      "requirement_ref": "EVAL-FTL-06",
+      "type": "spread_across_manuals",
+      "expected_status": "possibly_non_compliant",
+      "status": "possibly_non_compliant",
+      "correct": true,
+      "expected_evidence": [
+        "OM-A 4.1.b",
+        "OM-C 3.1.b"
+      ],
+      "cited_expected": [
+        "OM-A 4.1.b",
+        "OM-C 3.1.b"
+      ],
+      "evidence_completeness": 1.0,
+      "quotes_kept": 3,
+      "quotes_dropped": 0,
+      "trace_id": "805fb52f25f26a611fd9dd0d63ec9951",
+      "latency_s": 7.6,
+      "cost_usd": 0.0281,
+      "model_calls": 1,
+      "tool_calls": 1,
+      "input_tokens": 3196,
+      "output_tokens": 768,
+      "sdk_spans": 0
+    },
+    {
+      "case": "C09",
+      "requirement_ref": "EVAL-NVG-03",
+      "type": "cross_reference",
+      "expected_status": "covered",
+      "status": "covered",
+      "correct": true,
+      "expected_evidence": [
+        "OM-D 2.2.b"
+      ],
+      "cited_expected": [
+        "OM-D 2.2.b"
+      ],
+      "evidence_completeness": 1.0,
+      "quotes_kept": 2,
+      "quotes_dropped": 0,
+      "trace_id": "789ba9b495a46394c13512aeffe19e54",
+      "latency_s": 3.3,
+      "cost_usd": 0.0181,
+      "model_calls": 1,
+      "tool_calls": 1,
+      "input_tokens": 3145,
+      "output_tokens": 274,
+      "sdk_spans": 0
+    },
+    {
+      "case": "C10",
+      "requirement_ref": "EVAL-TRN-06",
+      "type": "cross_reference",
+      "expected_status": "partial",
+      "status": "partial",
+      "correct": true,
+      "expected_evidence": [
+        "OM-A 4.1.d"
+      ],
+      "cited_expected": [
+        "OM-A 4.1.d"
+      ],
+      "evidence_completeness": 1.0,
+      "quotes_kept": 2,
+      "quotes_dropped": 0,
+      "trace_id": "ce3c6f752ca4fcf2eaa17b506015ca12",
+      "latency_s": 5.4,
+      "cost_usd": 0.0251,
+      "model_calls": 1,
+      "tool_calls": 1,
+      "input_tokens": 3151,
+      "output_tokens": 627,
+      "sdk_spans": 0
+    },
+    {
+      "case": "C11",
+      "requirement_ref": "EVAL-FTL-05",
+      "type": "condition_or_exception",
+      "expected_status": "covered",
+      "status": "covered",
+      "correct": true,
+      "expected_evidence": [
+        "OM-A 3.1.e.i",
+        "OM-A 3.1.e.ii"
+      ],
+      "cited_expected": [
+        "OM-A 3.1.e.i",
+        "OM-A 3.1.e.ii"
+      ],
+      "evidence_completeness": 1.0,
+      "quotes_kept": 3,
+      "quotes_dropped": 0,
+      "trace_id": "e13f2837dc77d2c543b9c10b8b97a00e",
+      "latency_s": 7.0,
+      "cost_usd": 0.0293,
+      "model_calls": 1,
+      "tool_calls": 1,
+      "input_tokens": 3324,
+      "output_tokens": 800,
+      "sdk_spans": 0
+    },
+    {
+      "case": "C12",
+      "requirement_ref": "EVAL-TRN-02",
+      "type": "single_section",
+      "expected_status": "partial",
+      "status": "partial",
+      "correct": true,
+      "expected_evidence": [
+        "OM-D 1.2.a"
+      ],
+      "cited_expected": [
+        "OM-D 1.2.a"
+      ],
+      "evidence_completeness": 1.0,
+      "quotes_kept": 1,
+      "quotes_dropped": 0,
+      "trace_id": "91c0016ce0f4347657fa41635ec7e069",
+      "latency_s": 4.2,
+      "cost_usd": 0.021,
+      "model_calls": 1,
+      "tool_calls": 1,
+      "input_tokens": 3182,
+      "output_tokens": 412,
+      "sdk_spans": 0
+    },
+    {
+      "case": "C13",
+      "requirement_ref": "EVAL-DOC-08",
+      "type": "single_section",
+      "expected_status": "no_evidence_found",
+      "status": "no_evidence_found",
+      "correct": true,
+      "expected_evidence": [],
+      "cited_expected": [],
+      "evidence_completeness": null,
+      "quotes_kept": 0,
+      "quotes_dropped": 0,
+      "trace_id": "7fbd06c033dada7b13564ea8dcf144c2",
+      "latency_s": 3.0,
+      "cost_usd": 0.018,
+      "model_calls": 1,
+      "tool_calls": 1,
+      "input_tokens": 3192,
+      "output_tokens": 260,
+      "sdk_spans": 0
+    },
+    {
+      "case": "C14",
+      "requirement_ref": "EVAL-NVG-06",
+      "type": "single_section",
+      "expected_status": "no_evidence_found",
+      "status": "no_evidence_found",
+      "correct": true,
+      "expected_evidence": [],
+      "cited_expected": [],
+      "evidence_completeness": null,
+      "quotes_kept": 0,
+      "quotes_dropped": 0,
+      "trace_id": "237db1dc432757b90a5d9eb7381edb42",
+      "latency_s": 3.0,
+      "cost_usd": 0.0184,
+      "model_calls": 1,
+      "tool_calls": 1,
+      "input_tokens": 3166,
+      "output_tokens": 288,
+      "sdk_spans": 0
+    },
+    {
+      "case": "C15",
+      "requirement_ref": "EVAL-FTL-08",
+      "type": "single_section",
+      "expected_status": "no_evidence_found",
+      "status": "no_evidence_found",
+      "correct": true,
+      "expected_evidence": [],
+      "cited_expected": [],
+      "evidence_completeness": null,
+      "quotes_kept": 0,
+      "quotes_dropped": 0,
+      "trace_id": "ce53afa116da96158faf419b0e80edbd",
+      "latency_s": 3.7,
+      "cost_usd": 0.0202,
+      "model_calls": 1,
+      "tool_calls": 1,
+      "input_tokens": 3294,
+      "output_tokens": 352,
+      "sdk_spans": 0
+    }
+  ]
+}

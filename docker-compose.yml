@@ -27,6 +27,7 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       CHAT_MODEL: ${CHAT_MODEL:-claude-opus-5-5}
       CHAT_EFFORT: ${CHAT_EFFORT:-high}
+      ASSESS_PROMPT_VERSION: ${ASSESS_PROMPT_VERSION:-assess_v2}  # assess_v2 (production, A25) | assess_v1 | baseline_v1 | baseline_v2 (M6, A24)
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
       LANGFUSE_HOST: ${LANGFUSE_HOST:-https://cloud.langfuse.com}

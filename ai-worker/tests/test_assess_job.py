@@ -91,7 +91,7 @@ def test_the_job_posts_the_agents_finding(fake_api, model):
     assert body["obligations"] == [COVERED]
     assert body["rationale"] == "OM-A 8.3.a." and body["suggested_fix"] is None
     assert body["model"] == get_settings().chat_model
-    assert body["prompt_version"] == PROMPT_VERSION == "assess_v1"
+    assert body["prompt_version"] == PROMPT_VERSION == "assess_v2"
     assert body["trace_id"] is None  # untraced
 
 
@@ -107,7 +107,7 @@ def test_every_model_and_tool_call_carries_the_run_metadata(fake_api, model, mon
     assert kinds.count("model") == 2 and kinds.count("tool") == 1  # 2 agent turns, 1 search
     for _, metadata in handler.events:
         assert metadata["run_id"] == 5 and metadata["requirement_id"] == 3
-        assert metadata["prompt_version"] == "assess_v1"
+        assert metadata["prompt_version"] == "assess_v2"
         assert metadata["langfuse_session_id"] == "production-run-5"  # prefixed: ids repeat
     [(_, body)] = fake_api.findings
     assert body["trace_id"] == "trace-1"  # the finding links to its trace (spec §7)
@@ -135,3 +135,38 @@ def test_an_api_outage_is_retried(model, monkeypatch):
         jobs.run_job(job())
 
     assert excinfo.value.error_code == "api_error" and excinfo.value.retryable is True
+
+
+def test_the_baseline_searches_once_and_answers_in_one_call(fake_api, model, monkeypatch):
+    """ASSESS_PROMPT_VERSION=baseline_v1 (M6): one search with the requirement text, one
+    structured call over its results, the same finding body as the agent's."""
+    monkeypatch.setattr(get_settings(), "assess_prompt_version", "baseline_v1")
+    scripted = model(
+        [Structured(FinalAssessment, {"obligations": [COVERED], "rationale": "OM-A 8.3.a."})]
+    )
+
+    jobs.run_job(job())
+
+    assert fake_api.calls == [("search", PAYLOAD["requirement"]["text"])]
+    assert scripted.kinds == ["FinalAssessment"]  # no decompose, no agent turn
+    [(_, messages)] = scripted.calls
+    assert "chunk_id" in messages[-1].content  # the search results are in the prompt
+    [(run_item_id, body)] = fake_api.findings
+    assert run_item_id == 7 and body["obligations"] == [COVERED]
+    assert body["prompt_version"] == "baseline_v1"
+
+
+def test_the_baseline_carries_the_same_trace_metadata(fake_api, model, monkeypatch):
+    monkeypatch.setattr(get_settings(), "assess_prompt_version", "baseline_v1")
+    monkeypatch.setattr(get_settings(), "langfuse_tracing_environment", "evaluation")
+    handler = RecordingHandler()
+    monkeypatch.setattr(jobs, "tracing_handler", lambda: handler)
+    model([Structured(FinalAssessment, {"obligations": [COVERED], "rationale": "OM-A 8.3.a."})])
+
+    jobs.run_job(job())
+
+    # The scripted structured call is a plain runnable (no chat-model event); the search is a tool
+    assert [kind for kind, _ in handler.events] == ["tool"]
+    for _, metadata in handler.events:
+        assert metadata["prompt_version"] == "baseline_v1"
+        assert metadata["langfuse_session_id"] == "evaluation-run-5"
