@@ -18,6 +18,33 @@ AeroProof is a decision-support system, not an autonomous compliance authority.
 
 Treat these documents as the source of truth. Do not introduce architectural changes or expand the scope without discussing them with the owner.
 
+## Repository Layout
+
+- `compliance-api/` — FastAPI service (`app/`), Alembic migrations (`migrations/`), tests. Owns the DB, S3/SQS access, quote verification and status derivation.
+- `ai-worker/` — SQS consumer and agent (`worker/`), versioned prompts (`prompts/*_vN.md`), tests.
+- `frontend/` — Next.js app. Read `frontend/AGENTS.md` before changing it: this Next.js version differs from older ones.
+- `evals/` — synthetic eval datasets, eval scripts and committed aggregate results.
+- `infra/` — hand-made AWS resources (`infra/README.md`), local fake-AWS setup, smoke test.
+- `data/` — real manuals and private outputs; git-ignored (see Hard Rules).
+
+## Commands
+
+Python 3.12 with `uv` (one project per service); Node 22 (`.nvmrc`); shared `ruff.toml` at the root. CI (`.github/workflows/ci.yaml`) runs the checks below on every PR to `main`; run them before calling a change done.
+
+```bash
+# Per Python service: run inside compliance-api/ or ai-worker/
+uv sync
+uv run ruff check . && uv run ruff format --check .
+uv run pytest
+
+# Frontend: run inside frontend/
+npm ci && npm run lint && npm test && npm run build
+```
+
+Local stack (Postgres + pgvector, moto for fake S3/SQS, all three services): see `docs/runbook.md` §6. Eval commands: runbook §6 and the scripts in `evals/` (they run with `uv run --project ai-worker` or `--project compliance-api`; some make paid LLM calls).
+
+Deployment: every push to `main` (a merged PR) deploys to AWS through `.github/workflows/cd.yaml`.
+
 ## Development Approach
 
 AI-Augmented Backend Engineering course project: the goal is a working system and deep understanding.
