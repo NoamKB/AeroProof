@@ -127,6 +127,19 @@ def resolve_reference(ref: str, from_chunk: int | None = None) -> dict:
     return call_api("GET", "/internal/sections/resolve", params=params)
 
 
+def report_item_failure(run_item_id: int, error_code: str) -> dict:
+    """The assessment's last attempt failed (api.md #19). A finished item is kept by the API."""
+    body = {"error_code": error_code}
+    return call_api("POST", f"/internal/run-items/{run_item_id}/failure", json=body)
+
+
+def put_plan(run_id: int, items: list[dict], error_code: str | None = None) -> dict:
+    """The planner's proposal, or an empty one with the error code (api.md #15). A run no longer
+    planning keeps its checklist: `stored` is false."""
+    body = {"items": items, "error_code": error_code}
+    return call_api("PUT", f"/internal/runs/{run_id}/plan", json=body)
+
+
 def post_finding(run_item_id: int, finding: dict) -> dict:
     """Hand the agent's proposal to the API, which verifies quotes, derives the status and stores
     it (api.md #13). Safe to repeat: the finding is replaced, or kept once reviewed."""

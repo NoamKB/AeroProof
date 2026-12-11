@@ -26,6 +26,7 @@ EMBEDDING_DIMENSIONS = 1536  # text-embedding-3-large at 1536 dims (decisions A8
 
 DOCUMENT_STATUSES = ("queued", "processing", "ready", "failed")
 RUN_STATUSES = ("planning", "plan_ready", "running", "completed")
+JOB_STATUSES = ("pending", "queued", "done", "failed")  # a run item's assessment job (M7)
 FINDING_STATUSES = ("covered", "partial", "possibly_non_compliant", "no_evidence_found")
 REVIEW_STATUSES = ("pending", "accepted", "changed", "rejected")
 
@@ -130,6 +131,7 @@ class Run(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     request_text: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, server_default="planning")
+    error_code: Mapped[str | None] = mapped_column(Text)  # planning failed: checklist by hand
     created_by: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at_column()
 
@@ -138,15 +140,19 @@ class RunItem(Base):
     """One requirement in a run's checklist, and the state of its assessment job."""
 
     __tablename__ = "run_items"
-    __table_args__ = (UniqueConstraint("run_id", "requirement_id"),)
+    __table_args__ = (
+        UniqueConstraint("run_id", "requirement_id"),
+        CheckConstraint(one_of("job_status", JOB_STATUSES), name="job_status"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     run_id: Mapped[int] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"))
     requirement_id: Mapped[int] = mapped_column(ForeignKey("requirements.id"))
     included: Mapped[bool] = mapped_column(server_default="true")
     planner_reason: Mapped[str | None] = mapped_column(Text)
-    job_status: Mapped[str] = mapped_column(Text, server_default="pending")  # values: M7
-    attempts: Mapped[int] = mapped_column(server_default="0")
+    job_status: Mapped[str] = mapped_column(Text, server_default="pending")
+    error_code: Mapped[str | None] = mapped_column(Text)  # set when job_status is failed
+    attempts: Mapped[int] = mapped_column(server_default="0")  # retries asked by the reviewer
 
 
 class Finding(Base):

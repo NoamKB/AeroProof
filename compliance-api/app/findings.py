@@ -5,8 +5,9 @@ The worker sends obligations with labels and quotes. compliance-api keeps only t
 appear in their cited chunk, turns an obligation left without evidence into not_found, and
 derives the finding's status from the labels. The LLM never sets the status.
 
-POST /internal/run-items/{id}/finding stores the result: one finding per run item, replaced when
-a redelivered job sends it again (idempotent), never once a reviewer has acted on it (M5 D2).
+POST /internal/run-items/{id}/finding stores the result and marks the run item done: one finding
+per run item, replaced when a redelivered job sends it again (idempotent), never once a reviewer
+has acted on it (M5 D2).
 """
 
 import logging
@@ -23,6 +24,7 @@ from app.auth import require_service
 from app.db import get_session
 from app.errors import ApiError
 from app.models import Chunk, Document, Evidence, Finding, RunItem
+from app.runs import lock_run, refresh_run_status
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/internal", dependencies=[Depends(require_service)])
@@ -186,12 +188,17 @@ def finding_out(finding: Finding, updated: bool, dropped: list[DroppedQuote]) ->
 
 @router.post("/run-items/{run_item_id}/finding", response_model=FindingOut)
 def save_finding(run_item_id: int, body: FindingIn, session: SessionDep) -> FindingOut:
-    # FOR UPDATE: two deliveries of the same job save one after the other, never both inserting
-    run_item = session.get(RunItem, run_item_id, with_for_update=True)
+    run_item = session.get(RunItem, run_item_id)
     if run_item is None:
         raise ApiError(404, "run_item_not_found", f"No run item {run_item_id}")
-
-    finding = session.scalar(select(Finding).where(Finding.run_item_id == run_item_id))
+    # Locks in the order every run change uses (runs.py): the run, the item, then the finding.
+    # Two deliveries of the same job save one after the other, never both inserting; a review
+    # (which locks the finding) and a late delivery never interleave
+    run = lock_run(session, run_item.run_id)
+    run_item = session.get(RunItem, run_item_id, with_for_update=True, populate_existing=True)
+    finding = session.scalar(
+        select(Finding).where(Finding.run_item_id == run_item_id).with_for_update()
+    )
     if finding is not None and finding.review_status != "pending":
         # A late or duplicate job must not overwrite a reviewer's decision
         logger.warning("finding of run_item_id=%s already reviewed; kept", run_item_id)
@@ -228,6 +235,9 @@ def save_finding(run_item_id: int, body: FindingIn, session: SessionDep) -> Find
         for idx, o in enumerate(verified)
         for q in o.quotes
     )
+    # A result is final for the item, even after a failure report (a retried job came back)
+    run_item.job_status, run_item.error_code = "done", None
+    refresh_run_status(session, run)
     session.commit()
     logger.info(
         "finding saved run_item_id=%s ai_status=%s dropped_quotes=%s",

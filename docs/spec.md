@@ -62,7 +62,7 @@ The frontend calls only compliance-api, which stores data and queues jobs. ai-wo
 | compliance-api | Auth, requirements, documents, runs, findings, review, export. **Retrieval module** (hybrid search, the only component that calls the embedding model) | DB, S3 bucket, SQS producer |
 | ai-worker | Stateless SQS consumer: document parsing and chunking, planning call, assessment agent | nothing; reads and writes only through compliance-api |
 
-**AI proposes, the API decides.** The worker has no DB or S3 credentials (files come via presigned URLs); in the MVP this is enforced by code and configuration, not IAM, because both containers share the EC2 role (accepted limitation, decisions R11). Its endpoints: `GET /internal/documents/{id}/download-url`, `PUT /internal/documents/{id}/status`, `PUT /internal/documents/{id}/chunks`, `POST /internal/search`, `GET /internal/chunks/{id}/section`, `GET /internal/sections/resolve?ref=&from=`, `PUT /internal/runs/{id}/plan`, `POST /internal/run-items/{id}/finding`. Full contract: `docs/api.md`.
+**AI proposes, the API decides.** The worker has no DB or S3 credentials (files come via presigned URLs); in the MVP this is enforced by code and configuration, not IAM, because both containers share the EC2 role (accepted limitation, decisions R11). Its endpoints: `GET /internal/documents/{id}/download-url`, `PUT /internal/documents/{id}/status`, `PUT /internal/documents/{id}/chunks`, `POST /internal/search`, `GET /internal/chunks/{id}/section`, `GET /internal/sections/resolve?ref=&from=`, `PUT /internal/runs/{id}/plan`, `POST /internal/run-items/{id}/finding`, `POST /internal/run-items/{id}/failure`. Full contract: `docs/api.md`.
 
 ## 5. AI pipeline: ingestion → planning → assessment
 
@@ -148,8 +148,8 @@ erDiagram
 | REQUIREMENT | id, ref (e.g., chapter/section), topic, text, language |
 | DOCUMENT | id, title, doc_type (OM-A, OM-D, QA…), language, s3_key, sha256, status |
 | CHUNK | id, document_id, seq, section_path, paths (every path inside it), context (manual > chapter > section), page (PDF only; null for DOCX), text, embedding `vector(1536)`, tsv |
-| RUN | id, request_text, status (`planning / plan_ready / running / completed`), created_by |
-| RUN_ITEM | id, run_id, requirement_id, included, planner_reason, job_status, attempts |
+| RUN | id, request_text, status (`planning / plan_ready / running / completed`), error_code (planning failed), created_by |
+| RUN_ITEM | id, run_id, requirement_id, included, planner_reason, job_status (`pending / queued / done / failed`), error_code, attempts |
 | FINDING | id, run_item_id (unique), ai_status, obligations jsonb (labels, quotes, queries tried), rationale, suggested_fix, model, prompt_version, trace_id, review_status (`pending / accepted / changed / rejected`), final_status, note |
 | EVIDENCE / REVIEW_EVENT | finding_id, chunk_id, obligation_idx, quote / finding_id, actor, before, after, at |
 

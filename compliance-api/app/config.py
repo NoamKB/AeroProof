@@ -11,6 +11,9 @@ class Settings(BaseSettings):
     aws_region: str = "eu-north-1"
     s3_bucket: str = ""  # used from M2 (document upload)
     sqs_queue_url: str = ""  # used from M2 (job enqueue)
+    # The aeroproof-jobs queue's MaximumMessageSize, read on AWS 2026-12-11 (1 MiB). A plan job
+    # carries the whole requirement library (M7 D3), so its size is checked before sending
+    sqs_max_message_bytes: int = 1_048_576
     git_sha: str = "dev"  # set by the Docker build; shown in /health
 
     # Auth (decisions R14). Secrets: empty here, set in .env / Parameter Store. The API refuses
