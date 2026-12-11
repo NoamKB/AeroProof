@@ -25,6 +25,7 @@ from worker.ingest import Block
 from worker.ingest.chunker import chunk_blocks
 from worker.ingest.docx_parser import parse_docx
 from worker.ingest.pdf_parser import parse_pdf
+from worker.planning import plan
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +46,9 @@ def run_job(job: dict) -> None:
         return
     if job_type == "assess_requirement":
         assess_requirement(job["payload"])
+        return
+    if job_type == "plan_run":
+        plan_run(job["payload"])
         return
 
     raise JobFailed(f"unknown job_type {job_type!r} (job_id={job_id})")
@@ -76,6 +80,44 @@ def ingest_document(document_id: int) -> None:
         )
         return
     api.report_document_status(document_id, "ready")
+
+
+def plan_run(payload: dict) -> None:
+    """payload: {run_id, request_text, library: [{id, ref, topic, text, language}]} (api.md #14).
+
+    Safe to repeat: the API stores a plan only while the run is still planning, so a duplicate
+    or late delivery never replaces the checklist (stored: false).
+    """
+    run_id = payload["run_id"]
+    settings = get_settings()
+    version = settings.plan_prompt_version
+    handler = tracing_handler()
+    config = {
+        "run_name": "plan_run",
+        "callbacks": [handler] if handler else [],
+        "metadata": {
+            # the same session as the run's assessments (A23)
+            "langfuse_session_id": f"{settings.langfuse_tracing_environment}-run-{run_id}",
+            "langfuse_tags": [version, settings.chat_model],
+            "run_id": run_id,
+            "prompt_version": version,
+            "model": settings.chat_model,
+            "library_size": len(payload["library"]),
+        },
+    }
+    try:
+        items = plan(chat_model(), payload["request_text"], payload["library"], config, version)
+    finally:
+        flush_traces()
+    result = api.put_plan(run_id, items)
+    logger.info(
+        "run_id=%s plan saved=%s included=%s excluded=%s dropped=%s",
+        run_id,
+        result["stored"],
+        sum(i["include"] for i in items),
+        sum(not i["include"] for i in items),
+        result["dropped_requirement_ids"],
+    )
 
 
 def assess_requirement(payload: dict) -> None:
@@ -145,17 +187,23 @@ def parse(content: bytes) -> list[Block]:
 
 
 def report_final_failure(job: dict, exc: Exception) -> None:
-    """The last attempt failed: tell the API, so the document does not stay "processing".
+    """The last attempt failed: tell the API, so nothing stays "processing" or "queued" (spec §9):
+    the document becomes failed, the run item failed (retryable from the UI), the plan an empty
+    checklist the reviewer fills by hand. ping has nothing to report.
 
     Never raises: the message must still be released to reach the DLQ.
     """
-    if job.get("job_type") != "ingest_document":
-        # ping has nothing to report; assess_requirement marks its run item failed in M7 (D3)
-        return
+    job_type = job.get("job_type")
     error_code = exc.error_code if isinstance(exc, JobFailed) else "internal_error"
     try:
-        document_id = job["payload"]["document_id"]
-        api.report_document_status(document_id, "failed", error_code)
-        logger.info("document_id=%s reported failed error_code=%s", document_id, error_code)
+        if job_type == "ingest_document":
+            api.report_document_status(job["payload"]["document_id"], "failed", error_code)
+        elif job_type == "assess_requirement":
+            api.report_item_failure(job["payload"]["run_item_id"], error_code)
+        elif job_type == "plan_run":
+            api.put_plan(job["payload"]["run_id"], [], error_code)
+        else:
+            return
+        logger.info("job_type=%s reported failed error_code=%s", job_type, error_code)
     except Exception:
         logger.exception("could not report the failure of job_id=%s", job.get("job_id"))

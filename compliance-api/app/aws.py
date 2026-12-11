@@ -30,13 +30,22 @@ def sqs_client() -> BaseClient:
     return boto3.client("sqs", region_name=get_settings().aws_region)
 
 
+class JobTooLarge(ValueError):
+    """The message is over the queue's size limit; SQS would refuse it."""
+
+
 def send_job(job_type: str, payload: dict) -> str:
-    """Put one job on the queue; returns its job_id. Raises botocore errors on failure.
+    """Put one job on the queue; returns its job_id. Raises JobTooLarge before sending a message
+    over the queue's limit, and botocore errors when SQS fails.
 
     Message body: {"job_type", "job_id", "payload"}, the shape ai-worker reads.
     """
     job_id = str(uuid.uuid4())
     body = json.dumps({"job_type": job_type, "job_id": job_id, "payload": payload})
+    size = len(body.encode())
+    if size > get_settings().sqs_max_message_bytes:
+        raise JobTooLarge(f"{job_type} message is {size} bytes")
     sqs_client().send_message(QueueUrl=get_settings().sqs_queue_url, MessageBody=body)
-    logger.info("job sent job_type=%s job_id=%s payload=%s", job_type, job_id, payload)
+    # The size, not the payload: a plan job carries the whole requirement library
+    logger.info("job sent job_type=%s job_id=%s bytes=%s", job_type, job_id, size)
     return job_id

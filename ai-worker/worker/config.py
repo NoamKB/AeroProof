@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     assess_prompt_version: Literal["assess_v1", "baseline_v1", "assess_v2", "baseline_v2"] = (
         "assess_v2"
     )
+    # Which planner prompt the plan_run job uses (M7). Production default plan_v2 (decisions A27):
+    # V1's recall with twice its precision in the M7 planning eval
+    plan_prompt_version: Literal["plan_v1", "plan_v2"] = "plan_v2"
     # Langfuse (decisions A6): tracing is off when the keys are empty (tests, local runs)
     langfuse_public_key: str = ""
     langfuse_secret_key: str = ""

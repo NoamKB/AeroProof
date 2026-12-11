@@ -263,6 +263,23 @@ SDK spans off; the API's real embeddings) and stops before spending anything if 
 Each configuration is one Langfuse session, `evaluation-run-<id>`. A missing finding means a failed job: see
 `m6 logs ai-worker`. Afterwards `m6 stop` (`m6 down -v` deletes this stack's database).
 
+**M7 planning eval** (decisions D3, M7 D7; about $1, one model call per request). No stack: it runs the
+worker's planner in this process over the local `data/requirements/ifr_library.csv` and
+`data/planning_requests.json`. In a shell with the Anthropic and Langfuse keys (entered as above, one line at a time):
+
+```bash
+export LANGFUSE_TRACING_ENVIRONMENT=evaluation
+uv run --project ai-worker python evals/run_planning_eval.py --check   # free: sizes, and what is sent
+uv run --project ai-worker python evals/run_planning_eval.py           # paid, plan_v2 (the default, A27)
+PLAN_PROMPT_VERSION=plan_v1 uv run --project ai-worker python evals/run_planning_eval.py   # paid, plan_v1
+```
+
+Each call sends the planner prompt, the request and every library row to Anthropic, and to Langfuse (session
+`evaluation-planning-<time>`, tagged with the prompt version). Per-request results go to
+`data/planning_eval_results_<version>.json` (local, git-ignored; the first V1 run wrote `planning_eval_results.json`).
+Commit only the printed aggregate (recall, precision, recall with suggestions, included and suggested counts), never
+request text or requirement references. The script turns the Anthropic SDK's own spans off as the worker does (A23).
+
 Real manuals on the local stack only (decisions D1, R16): upload them from `data/` the same way; the real-corpus
 queries stay in `data/` (decisions D8).
 

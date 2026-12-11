@@ -10,6 +10,7 @@ the fake embedder (no OpenAI calls in tests).
 """
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import boto3
 import pytest
@@ -26,7 +27,7 @@ from app.aws import s3_client, sqs_client
 from app.config import get_settings
 from app.db import get_engine
 from app.main import app
-from app.models import Base
+from app.models import Base, Chunk, Document, Requirement
 from app.retrieval.embeddings import FakeEmbedder, get_embedder
 
 REGION = "eu-north-1"
@@ -120,3 +121,25 @@ def worker_api(api):
     app.dependency_overrides[require_service] = lambda: None
     app.dependency_overrides[get_embedder] = FakeEmbedder
     return api
+
+
+LIBRARY_CHUNK_TEXT = "b. Contingency fuel is 5% of the planned trip fuel."
+
+
+@pytest.fixture
+def library(db_session):
+    """Three requirements, one ready manual with one chunk."""
+    requirements = [
+        Requirement(ref=f"EVAL-L{i}", topic="Fuel", text=f"Requirement {i}.", language="en")
+        for i in (1, 2, 3)
+    ]
+    document = Document(title="OM-A", doc_type="OM-A", s3_key="k", sha256="0" * 64, status="ready")
+    db_session.add_all([*requirements, document])
+    db_session.flush()
+    chunk = Chunk(
+        document_id=document.id, seq=0, section_path="2.1.b", paths=["2.1.b"],
+        context="OM-A > 2 Fuel", page=None, text=LIBRARY_CHUNK_TEXT,
+    )  # fmt: skip
+    db_session.add(chunk)
+    db_session.commit()
+    return SimpleNamespace(ids=[r.id for r in requirements], chunk_id=chunk.id)

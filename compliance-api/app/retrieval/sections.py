@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.auth import require_service
+from app.auth import require_reviewer, require_service
 from app.db import get_session
 from app.errors import ApiError
 from app.models import Chunk, Document
@@ -105,6 +105,13 @@ def read_section(chunk_id: int, session: SessionDep) -> SectionOut:
         )
     )
     return section_out(document, section, chunks, center=chunks.index(chunk))
+
+
+# The same section for the reviewer: a verified quote links to its full section text (FR-7)
+public_router = APIRouter(dependencies=[Depends(require_reviewer)])
+public_router.add_api_route(
+    "/chunks/{chunk_id}/section", read_section, methods=["GET"], response_model=SectionOut
+)
 
 
 def normalized(value):
