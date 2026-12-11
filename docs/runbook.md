@@ -12,7 +12,8 @@ export AWS_REGION=eu-north-1   # all AeroProof resources are in Stockholm
 
 | What | Value |
 |---|---|
-| Public URL | `http://13.53.103.7` (Elastic IP; plain HTTP for now) |
+| Public URL | `https://djlguxf66f5bg.cloudfront.net` (CloudFront, decisions R23). The Elastic IP `13.53.103.7` no longer answers from the internet |
+| SSM tunnel UI | `http://localhost:3080` after opening the tunnel (§7): for sign-in with the real password and for real manuals |
 | EC2 instance | `i-09dcdf81daba8fa24` (`aeroproof-app`) |
 | Database | RDS `aeroproof-db` |
 | Queues | `aeroproof-jobs`, dead-letter queue `aeroproof-jobs-dlq` |
@@ -24,13 +25,16 @@ export AWS_REGION=eu-north-1   # all AeroProof resources are in Stockholm
 **1a. Does the app answer?** No AWS login needed.
 
 ```bash
-curl -i --max-time 5 http://13.53.103.7/health   # the frontend forwards the API's health; give up after 5 s
+curl -i --max-time 10 https://djlguxf66f5bg.cloudfront.net/health   # CloudFront → frontend → API health
 ```
 
 - **Good:** `{"status":"ok","service":"compliance-api","version":"<commit sha>","db":"ok"}`. The frontend (port 80,
   since M8) runs and reaches the API, and the API reached the database.
 - **`502` with `api_unreachable`:** the frontend runs but the API does not answer: 2b (`docker compose ps`, API logs).
-- **Times out:** the instance is almost certainly stopped (see section 4). Go to section 3.
+- **`504` / `502` from CloudFront** (an HTML error page): CloudFront cannot reach the server, almost certainly
+  stopped (see section 4). Go to section 3.
+- **`403` with `forbidden`** (JSON): the frontend did not get CloudFront's origin header: the secret in
+  `/aeroproof/prod/env` and in the distribution differ (`infra/README.md`, CloudFront, "Changing the secret").
 - **`503` with `db_unavailable`:** the API runs but cannot reach the database. Check the RDS status in section 2.
 
 **1b. Is it running the latest version?**
@@ -75,6 +79,9 @@ aws ssm describe-instance-information --filters Key=InstanceIds,Values=i-09dcdf8
 DLQ_URL=$(aws sqs get-queue-url --queue-name aeroproof-jobs-dlq --query QueueUrl --output text)
 aws sqs get-queue-attributes --queue-url "$DLQ_URL" \
   --attribute-names ApproximateNumberOfMessages --query Attributes.ApproximateNumberOfMessages --output text
+
+# The same, as the alarm sees it (state only, no notification). Good: OK
+aws cloudwatch describe-alarms --alarm-names aeroproof-dlq-not-empty --query 'MetricAlarms[0].StateValue' --output text
 ```
 
 **2b. Inside the server.** The server has no SSH. AWS Systems Manager (SSM) runs commands on it for us. This runs
@@ -104,8 +111,16 @@ gh workflow run cd.yaml -R NoamKB/AeroProof --ref main   # start the CD workflow
 gh run watch -R NoamKB/AeroProof              # pick the run and follow it live until it ends
 ```
 
-CD starts the server if it is stopped, waits for SSM, deploys `main`, sends a test job through the queue, and
-checks the public `/health`. It takes about 1 minute. Green means the deployment and its automated smoke checks passed.
+CD starts the server if it is stopped, waits for SSM, deploys `main` (on the server: every service on the new
+commit, the public frontend refuses requests without CloudFront's header, a ping job through the queue, signed-in
+reads of documents, requirements and runs through the UI proxy), then runs the public smoke test
+`infra/smoke.sh` through CloudFront. It takes about 2 minutes. Green means the deployment and both smoke checks passed.
+
+The public smoke test by hand (no AWS login, no password; prints one line per check):
+
+```bash
+bash infra/smoke.sh https://djlguxf66f5bg.cloudfront.net "$(git rev-parse origin/main)" http://13.53.103.7
+```
 
 ---
 
@@ -127,6 +142,8 @@ checks the public `/health`. It takes about 1 minute. Green means the deployment
 | Trace or session totals show twice the tokens and cost; each model call has a child `anthropic.messages.create` | The Anthropic SDK's own OpenTelemetry span is on: the worker was started without `ANTHROPIC_OPEN_TELEMETRY: "false"` (in `docker-compose.yml` since 2026-12-11), or the traces are older (M5 run 3) | Recreate the worker from the current `docker-compose.yml`. For older traces, count only the `ChatAnthropic` generations |
 | Langfuse trace shows tokens but no cost | Langfuse has no price for the model name (e.g. `claude-opus-5-5`) | Add the model with the current Anthropic prices in Langfuse (Settings → Models); costs apply to new traces |
 | SSM `None` right after a start | The agent needs about a minute to connect | Wait, then repeat 2a |
+| CD fails with `ORIGIN_VERIFY_SECRET missing` | The key is not in `/aeroproof/prod/env` | Add it with the same value as the distribution's origin header (`infra/README.md`, CloudFront) |
+| Alarm `aeroproof-dlq-not-empty` in `ALARM` | A message is in the DLQ | The DLQ row above; once the message is handled and deleted, the alarm returns to `OK` within a few minutes |
 | Local containers restart with `PermissionError` on `/srv/app/...` | Files in your checkout are owner-only (`-rw-------`): `git pull` ran in a shell with `umask 077` (the SSM key procedure in `infra/README.md` sets it). The image keeps the mode, and its user cannot read them | `find . -type f -perm 600 -not -path "*/.venv/*" -not -path "./.git/*" -exec chmod go+r {} +`, then `dc build`. CI and CD build from a fresh checkout and are not affected |
 
 The budget keeper also **terminates** a server that has been stopped for 15 days. Any deploy starts it, so this
@@ -138,12 +155,10 @@ matters only if nothing deploys for two weeks.
 
 1. **The day before:** 1b and 1c pass. `main` holds the version you want to show.
 2. **About 30 minutes before**, after the budget keeper's last stop (demo at 17:00 → after 16:00): run section 3
-   and wait for green.
-3. Run 1a (right SHA) and the DLQ check in 2a (0).
-4. Plain HTTP: no real manuals on the deployed system until HTTPS is in place (`docs/decisions.md`, R16), and the
-   UI only through the SSM tunnel (section 7).
-
-From M9 on, a scripted demo smoke test replaces step 2.
+   and wait for green (it includes both smoke tests).
+3. Run the public smoke test (§3) and the DLQ and alarm checks in 2a (0, `OK`).
+4. Signing in with the real password and uploading real manuals: only through the SSM tunnel (§7), until the
+   CloudFront → EC2 leg is encrypted (owner rule, decisions R23). The HTTPS address is for showing the app.
 
 ---
 
@@ -300,11 +315,11 @@ Tests, the same as CI runs them. Run each line from the repo root. use (command)
 
 ## 7. Authenticated testing on AWS (through an SSM tunnel)
 
-Login and uploads never travel over the public plain-HTTP address (decisions R16): until HTTPS (M9) nobody signs
-in at `http://13.53.103.7`, although the sign-in page is public there since M8. An SSM tunnel forwards a port on
-your Mac to a port on the server, inside the encrypted SSM connection. Since M8 the server's port 80 is the
-frontend and the API listens on the server's `127.0.0.1:8000` (decisions R22).
-Use synthetic files and the throwaway reviewer password only. To run an assessment on AWS before M7 without the
+Since M9 the public address is HTTPS through CloudFront, but the CloudFront → server leg is plain HTTP inside AWS.
+So the real password and the real manuals go only through an SSM tunnel (owner rule, decisions R23). An SSM tunnel
+forwards a port on your Mac to a port on the server, inside the encrypted SSM connection. On the server, the
+tunnel UI is a second frontend on `127.0.0.1:3080` (no CloudFront check, no `Secure` cookie: the browser talks to
+`http://localhost`); the API listens on `127.0.0.1:8000` (decisions R22, R23). To run an assessment on AWS before M7 without the
 password, see "Assessment on AWS" at the end of this section (an operator-only check, owner decision 2026-12-11).
 
 **Once:** install the Session Manager plugin, which the tunnel needs.
@@ -314,13 +329,14 @@ brew install --cask session-manager-plugin
 session-manager-plugin --version
 ```
 
-**The UI (M8):** open this tunnel, leave it open, then browse to `http://localhost:3080` and sign in. Everything
-in the browser (sign-in, uploads, reviews, export) goes through the tunnel.
+**The UI:** open this tunnel, leave it open, then browse to `http://localhost:3080` and sign in. Everything
+in the browser (sign-in, uploads, reviews, export) goes through the tunnel. (Until M9 the server port was 80; that
+port now refuses requests that do not come through CloudFront.)
 
 ```bash
 aws ssm start-session --target i-09dcdf81daba8fa24 \
   --document-name AWS-StartPortForwardingSession \
-  --parameters '{"portNumber":["80"],"localPortNumber":["3080"]}'
+  --parameters '{"portNumber":["3080"],"localPortNumber":["3080"]}'
 ```
 
 **Terminal 1: open the API tunnel** (the server must be running: section 3 if not). Leave it open.
