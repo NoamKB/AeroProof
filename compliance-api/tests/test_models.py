@@ -103,3 +103,41 @@ def test_embedding_round_trip(db_session):
 
     stored = db_session.scalars(select(Chunk.embedding)).one()
     assert list(stored) == vector
+
+
+def test_backfill_marks_pre_m7_assessed_items_done(db_session, alembic_cfg):
+    # Migration 0004: before M7 a finding left its item `queued` and the run `running`
+    requirements = [
+        Requirement(ref=f"R{i}", topic="Fuel", text="...", language="en") for i in (1, 2)
+    ]
+    finished = Run(request_text="All assessed before M7", created_by="reviewer", status="running")
+    unfinished = Run(request_text="One still waiting", created_by="reviewer", status="running")
+    db_session.add_all([*requirements, finished, unfinished])
+    db_session.flush()
+    items = [
+        RunItem(run_id=run.id, requirement_id=req.id, included=True, job_status="queued")
+        for run in (finished, unfinished)
+        for req in requirements
+    ]
+    db_session.add_all(items)
+    db_session.flush()
+    assessed = items[:3]  # both of `finished`, the first of `unfinished`
+    db_session.add_all(
+        Finding(
+            run_item_id=item.id,
+            ai_status="covered",
+            obligations=[],
+            rationale="...",
+            model="test",
+            prompt_version="v1",
+        )
+        for item in assessed
+    )
+    db_session.commit()
+
+    command.downgrade(alembic_cfg, "0003")
+    command.upgrade(alembic_cfg, "head")
+
+    db_session.expire_all()
+    assert [item.job_status for item in items] == ["done", "done", "done", "queued"]
+    assert (finished.status, unfinished.status) == ("completed", "running")
