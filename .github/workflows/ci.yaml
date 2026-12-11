@@ -1,7 +1,7 @@
 name: ci
 
 # Every pull request into main runs these jobs in parallel:
-# lint + tests for each Python service, lint + build of the frontend, and a build of the Docker images.
+# lint + tests for each Python service, lint + tests + build of the frontend, and a build of the Docker images.
 on:
   pull_request:
     branches: [main]
@@ -76,6 +76,9 @@ jobs:
 
       - name: Lint
         run: npm run lint
+
+      - name: Test
+        run: npm test
 
       # next build also type-checks the whole app
       - name: Build

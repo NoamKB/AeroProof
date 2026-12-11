@@ -72,9 +72,12 @@ jobs:
     runs-on: ubuntu-latest
     env:
       INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
-      APP_URL: ${{ vars.APP_URL }}
+      APP_URL: ${{ vars.APP_URL }} # the CloudFront HTTPS address (decisions R23)
+      ORIGIN_URL: ${{ vars.ORIGIN_URL }} # the server's own address; must not answer from here
 
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
       # Each job runs on a fresh machine, so it logs in again
       - name: Log in to AWS (OIDC)
         uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
@@ -155,17 +158,7 @@ jobs:
           echo "status: $STATUS"
           [ "$STATUS" = Success ]
 
-      # From outside: port 80 (the frontend, which forwards /health to the API) serves this commit
-      - name: Check the public health endpoint
-        run: |
-          BODY=""
-          for _ in $(seq 10); do
-            BODY=$(curl -fsS --max-time 5 "$APP_URL/health" || true)
-            if [[ "$BODY" == *"\"version\":\"$GITHUB_SHA\""* ]]; then
-              echo "$BODY"
-              exit 0
-            fi
-            sleep 3
-          done
-          echo "::error::$APP_URL/health does not report $GITHUB_SHA; last answer: ${BODY:-none}"
-          exit 1
+      # From outside, through CloudFront: this commit is served over HTTPS, HTTP redirects, no page or
+      # API answers without a session, /internal is unreachable, and the server refuses direct access
+      - name: Smoke test (public)
+        run: bash infra/smoke.sh "$APP_URL" "$GITHUB_SHA" "$ORIGIN_URL"

@@ -1,21 +1,23 @@
 import { cookies } from "next/headers";
 import type { NextRequest } from "next/server";
 
-import { TOKEN_COOKIE, apiUrl, errorResponse } from "@/lib/session";
+import { apiTarget } from "@/lib/api-path";
+import { TOKEN_COOKIE, apiUrl, errorResponse, forbiddenOrigin, originAllowed } from "@/lib/session";
 
 // Forwards the browser's /api/<path> to compliance-api's /<path>, adding the reviewer's JWT from
 // the httpOnly cookie. Bodies stream through (manual uploads are up to 20 MB), and so do answers
-// (the XLSX export). /internal/* is the worker's and never leaves this server.
+// (the XLSX export). /internal/* is the worker's and never leaves this server (apiTarget).
+// Answers are private: never stored by CloudFront or the browser.
 
 const PASSED_RESPONSE_HEADERS = ["content-type", "content-disposition", "x-request-id"];
 
 async function forward(request: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
+  if (!originAllowed(request.headers)) return forbiddenOrigin();
   const { path } = await ctx.params;
-  if (path[0] === "internal") {
+  const target = apiTarget(apiUrl(), path, request.nextUrl.search);
+  if (!target) {
     return errorResponse(404, "not_found", "Not found");
   }
-  const target = new URL(`${apiUrl()}/${path.map(encodeURIComponent).join("/")}`);
-  target.search = request.nextUrl.search;
 
   const headers = new Headers({ accept: request.headers.get("accept") ?? "application/json" });
   const contentType = request.headers.get("content-type");
@@ -39,7 +41,7 @@ async function forward(request: NextRequest, ctx: { params: Promise<{ path: stri
     return errorResponse(502, "api_unreachable", "The compliance API is not reachable.");
   }
 
-  const out = new Headers();
+  const out = new Headers({ "cache-control": "private, no-store" });
   for (const name of PASSED_RESPONSE_HEADERS) {
     const value = upstream.headers.get(name);
     if (value) out.set(name, value);
