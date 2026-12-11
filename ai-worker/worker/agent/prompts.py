@@ -10,7 +10,7 @@ from functools import lru_cache
 from pathlib import Path
 
 PROMPTS_DIR = Path(__file__).resolve().parents[2] / "prompts"
-PROMPT_VERSION = "assess_v1"  # the default: what the assess_requirement job uses
+PROMPT_VERSION = "assess_v2"  # the default: what the assess_requirement job uses (M6)
 SECTIONS = {"decompose", "investigate", "opening", "finalize"}  # agent versions (assess_*)
 BASELINE_SECTIONS = {"answer", "context"}  # Simple RAG baseline versions (baseline_*), M6
 

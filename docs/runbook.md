@@ -243,8 +243,18 @@ uv run --project ai-worker python evals/run_eval.py setup --manuals /tmp/aeropro
 uv run --project ai-worker python evals/run_eval.py run --config baseline_v1
 ASSESS_PROMPT_VERSION=assess_v1 m6 up -d ai-worker      # recreated with the other configuration
 uv run --project ai-worker python evals/run_eval.py run --config assess_v1
+ASSESS_PROMPT_VERSION=baseline_v2 m6 up -d ai-worker
+uv run --project ai-worker python evals/run_eval.py run --config baseline_v2
+ASSESS_PROMPT_VERSION=assess_v2 m6 up -d ai-worker
+uv run --project ai-worker python evals/run_eval.py run --config assess_v2
 uv run --project ai-worker python evals/run_eval.py report     # evals/results/m6_results.md
 ```
+
+Run the key lines one at a time: pasted together, each `read -s` takes the next pasted line as its key. Wait
+for `curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8000/health` to print `200` before `setup`
+(a connection reset means the API is still starting). After a prompt file changes, `m6 build ai-worker`
+first: the prompts are copied into the image. Without `ASSESS_PROMPT_VERSION` the worker runs the production
+default, `assess_v2` (decisions A25).
 
 `run` first checks the stack (the worker's `ASSESS_PROMPT_VERSION` equals `--config`, environment `evaluation`,
 SDK spans off; the API's real embeddings) and stops before spending anything if one is wrong. It then waits for the

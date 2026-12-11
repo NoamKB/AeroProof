@@ -91,7 +91,7 @@ def test_the_job_posts_the_agents_finding(fake_api, model):
     assert body["obligations"] == [COVERED]
     assert body["rationale"] == "OM-A 8.3.a." and body["suggested_fix"] is None
     assert body["model"] == get_settings().chat_model
-    assert body["prompt_version"] == PROMPT_VERSION == "assess_v1"
+    assert body["prompt_version"] == PROMPT_VERSION == "assess_v2"
     assert body["trace_id"] is None  # untraced
 
 
@@ -107,7 +107,7 @@ def test_every_model_and_tool_call_carries_the_run_metadata(fake_api, model, mon
     assert kinds.count("model") == 2 and kinds.count("tool") == 1  # 2 agent turns, 1 search
     for _, metadata in handler.events:
         assert metadata["run_id"] == 5 and metadata["requirement_id"] == 3
-        assert metadata["prompt_version"] == "assess_v1"
+        assert metadata["prompt_version"] == "assess_v2"
         assert metadata["langfuse_session_id"] == "production-run-5"  # prefixed: ids repeat
     [(_, body)] = fake_api.findings
     assert body["trace_id"] == "trace-1"  # the finding links to its trace (spec §7)
