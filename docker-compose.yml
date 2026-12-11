@@ -1,4 +1,5 @@
-# The two services, as they run in production (EC2).
+# The three services, as they run in production (EC2). Only the frontend is public (port 80);
+# it signs the reviewer in and forwards /api/* to compliance-api inside the compose network.
 # Production: images come from ECR, settings from .env next to this file (never in Git).
 # Local:      docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
 #             (the local file builds the images and adds Postgres + a fake AWS)
@@ -10,7 +11,21 @@ services:
       - path: .env
         required: false
     ports:
-      - "${API_PORT:-8000}:8000"  # public; production sets API_PORT=80 until the frontend (M8)
+      - "127.0.0.1:8000:8000"  # the host only (deploy health check, SSM port forwarding); not public
+    restart: unless-stopped
+
+  frontend:
+    image: ${IMAGE_REGISTRY:-aeroproof}/frontend:${IMAGE_TAG:-local}
+    # No env_file: the browser-facing service needs no secret. The JWT stays in an httpOnly cookie
+    environment:
+      API_URL: http://compliance-api:8000
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}  # true once the site is served over HTTPS (M9)
+    ports:
+      - "80:3000"  # public
+    # Started after compliance-api: on the first M8 deploy the old API container still holds port 80
+    # and must be replaced (now on 127.0.0.1:8000) before this one can take it
+    depends_on:
+      - compliance-api
     restart: unless-stopped
 
   ai-worker:

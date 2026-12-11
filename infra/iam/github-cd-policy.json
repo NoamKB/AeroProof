@@ -21,7 +21,8 @@
       ],
       "Resource": [
         "arn:aws:ecr:eu-north-1:ACCOUNT_ID:repository/aeroproof/compliance-api",
-        "arn:aws:ecr:eu-north-1:ACCOUNT_ID:repository/aeroproof/ai-worker"
+        "arn:aws:ecr:eu-north-1:ACCOUNT_ID:repository/aeroproof/ai-worker",
+        "arn:aws:ecr:eu-north-1:ACCOUNT_ID:repository/aeroproof/frontend"
       ]
     },
     {

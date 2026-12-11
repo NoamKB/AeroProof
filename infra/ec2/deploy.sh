@@ -71,7 +71,8 @@ umask 077
 aws ssm get-parameter --region "$REGION" --name "$PARAMETER" --with-decryption \
   --query Parameter.Value --output text > .env.new
 # IMAGE_REGISTRY is everything before "/<service>" in docker-compose.yml: the registry plus the
-# "aeroproof" namespace of the ECR repositories (aeroproof/compliance-api, aeroproof/ai-worker).
+# "aeroproof" namespace of the ECR repositories (aeroproof/compliance-api, aeroproof/ai-worker,
+# aeroproof/frontend).
 # LANGFUSE_TRACING_ENVIRONMENT: this host's traces are "production" in Langfuse (decisions A23)
 {
   echo "IMAGE_REGISTRY=${REGISTRY}/aeroproof"
@@ -98,9 +99,12 @@ docker compose run --rm --no-deps compliance-api alembic upgrade head
 # 5. Start the new images
 docker compose up -d --remove-orphans
 
-# 6. Both services run this commit (ai-worker's port is reachable from the instance only)
-wait_for_version compliance-api "http://127.0.0.1:$(env_value API_PORT)/health"
+# 6. The services run this commit (compliance-api's and ai-worker's ports are reachable from the
+#    instance only). The frontend's /health forwards the API's: it proves the public port 80 serves
+#    the UI and that the UI reaches the API.
+wait_for_version compliance-api "http://127.0.0.1:8000/health"
 wait_for_version ai-worker "http://127.0.0.1:8001/health"
+wait_for_version frontend "http://127.0.0.1/health"
 
 # 7. Smoke test: one ping job through the real queue (sent with the instance role)
 aws sqs send-message --region "$REGION" --queue-url "$(env_value SQS_QUEUE_URL)" \

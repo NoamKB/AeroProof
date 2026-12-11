@@ -16,7 +16,7 @@ The user describes what to check in plain language. An AI planning step proposes
 | AI plan → editable checklist → approval | Autonomous compliance decisions |
 | Agentic assessment, 4 statuses, verified quotes | Multiple roles or organizations, MCP |
 | Matrix, evidence view, review (accept / change / reject), XLSX export | Regulatory change monitoring (future work) |
-| Hebrew + English, RTL UI, login | |
+| Hebrew + English content (English UI, each Hebrew block right to left), login | |
 | **Below the cut line, in order:** ① amendment drafting for gaps ② re-check of findings after a manual revision ③ reviewer search screen | |
 
 **Statuses** (per requirement, derived from its obligations): **Covered**: every obligation has evidence · **Partial**: some do · **Possibly non-compliant**: a quote contradicts an obligation (e.g., a 20-min reserve where 30 is required) · **No evidence found**: nothing found within the search budget. The last one does not claim a gap. The reviewer decides.
@@ -58,7 +58,7 @@ The frontend calls only compliance-api, which stores data and queues jobs. ai-wo
 
 | Service | Responsibility | Owns |
 |---|---|---|
-| frontend | Workspace UI: documents, plan checklist, matrix, evidence, review. Hebrew RTL | nothing |
+| frontend | Workspace UI: documents, plan checklist, matrix, evidence, review. English UI, Hebrew content right to left. Keeps the reviewer's JWT in an httpOnly cookie and forwards `/api/*` to compliance-api (decisions R22) | nothing |
 | compliance-api | Auth, requirements, documents, runs, findings, review, export. **Retrieval module** (hybrid search, the only component that calls the embedding model) | DB, S3 bucket, SQS producer |
 | ai-worker | Stateless SQS consumer: document parsing and chunking, planning call, assessment agent | nothing; reads and writes only through compliance-api |
 

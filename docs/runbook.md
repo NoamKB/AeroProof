@@ -24,11 +24,12 @@ export AWS_REGION=eu-north-1   # all AeroProof resources are in Stockholm
 **1a. Does the app answer?** No AWS login needed.
 
 ```bash
-curl -i --max-time 5 http://13.53.103.7/health   # ask the API for its health; give up after 5 s
+curl -i --max-time 5 http://13.53.103.7/health   # the frontend forwards the API's health; give up after 5 s
 ```
 
-- **Good:** `{"status":"ok","service":"compliance-api","version":"<commit sha>","db":"ok"}`. The API runs, and it
-  reached the database.
+- **Good:** `{"status":"ok","service":"compliance-api","version":"<commit sha>","db":"ok"}`. The frontend (port 80,
+  since M8) runs and reaches the API, and the API reached the database.
+- **`502` with `api_unreachable`:** the frontend runs but the API does not answer: 2b (`docker compose ps`, API logs).
 - **Times out:** the instance is almost certainly stopped (see section 4). Go to section 3.
 - **`503` with `db_unavailable`:** the API runs but cannot reach the database. Check the RDS status in section 2.
 
@@ -139,7 +140,8 @@ matters only if nothing deploys for two weeks.
 2. **About 30 minutes before**, after the budget keeper's last stop (demo at 17:00 → after 16:00): run section 3
    and wait for green.
 3. Run 1a (right SHA) and the DLQ check in 2a (0).
-4. Plain HTTP: no real manuals on the deployed system until HTTPS is in place (`docs/decisions.md`, R16).
+4. Plain HTTP: no real manuals on the deployed system until HTTPS is in place (`docs/decisions.md`, R16), and the
+   UI only through the SSM tunnel (section 7).
 
 From M9 on, a scripted demo smoke test replaces step 2.
 
@@ -150,13 +152,14 @@ From M9 on, a scripted demo smoke test replaces step 2.
 ```bash
 dc() { docker compose -f docker-compose.yml -f docker-compose.local.yml "$@"; }  # shorthand
 
-dc build                                                        # build both images
+dc build                                                        # build the three images
 dc up -d --wait db                                              # start Postgres + pgvector first
 dc run --rm --no-deps compliance-api alembic upgrade head       # create / update the tables
-dc up -d                                                        # moto, the API and the worker
+dc up -d                                                        # moto, the API, the worker and the frontend
 
 curl -sS localhost:8000/health   # API
 curl -sS localhost:8001/health   # worker
+curl -sS localhost/health        # frontend (forwards the API's); the UI is http://localhost
 
 # Log in (local fake account: reviewer / aeroproof-dev) and keep the token for the next calls
 TOKEN=$(curl -sS -X POST localhost:8000/auth/login -H 'Content-Type: application/json' \
@@ -164,6 +167,9 @@ TOKEN=$(curl -sS -X POST localhost:8000/auth/login -H 'Content-Type: application
 curl -sS -H "Authorization: Bearer $TOKEN" localhost:8000/documents
 
 dc logs -f ai-worker   # follow the worker (Ctrl-C to stop following)
+
+# Frontend while editing it (hot reload, Node 22 from .nvmrc): http://localhost:3000, against the API above
+cd frontend && nvm use && npm install && API_URL=http://localhost:8000 npm run dev
 
 # M3: ingest the two synthetic manuals and check retrieval
 uv run --project ai-worker python evals/synthetic_manuals.py /tmp/aeroproof-synthetic
@@ -294,8 +300,10 @@ Tests, the same as CI runs them. Run each line from the repo root. use (command)
 
 ## 7. Authenticated testing on AWS (through an SSM tunnel)
 
-Login and uploads never travel over the public plain-HTTP address (decisions R16). An SSM tunnel
-forwards a port on your Mac to port 80 on the server, inside the encrypted SSM connection.
+Login and uploads never travel over the public plain-HTTP address (decisions R16): until HTTPS (M9) nobody signs
+in at `http://13.53.103.7`, although the sign-in page is public there since M8. An SSM tunnel forwards a port on
+your Mac to a port on the server, inside the encrypted SSM connection. Since M8 the server's port 80 is the
+frontend and the API listens on the server's `127.0.0.1:8000` (decisions R22).
 Use synthetic files and the throwaway reviewer password only. To run an assessment on AWS before M7 without the
 password, see "Assessment on AWS" at the end of this section (an operator-only check, owner decision 2026-12-11).
 
@@ -306,12 +314,21 @@ brew install --cask session-manager-plugin
 session-manager-plugin --version
 ```
 
-**Terminal 1: open the tunnel** (the server must be running: section 3 if not). Leave it open.
+**The UI (M8):** open this tunnel, leave it open, then browse to `http://localhost:3080` and sign in. Everything
+in the browser (sign-in, uploads, reviews, export) goes through the tunnel.
 
 ```bash
 aws ssm start-session --target i-09dcdf81daba8fa24 \
   --document-name AWS-StartPortForwardingSession \
-  --parameters '{"portNumber":["80"],"localPortNumber":["8080"]}'
+  --parameters '{"portNumber":["80"],"localPortNumber":["3080"]}'
+```
+
+**Terminal 1: open the API tunnel** (the server must be running: section 3 if not). Leave it open.
+
+```bash
+aws ssm start-session --target i-09dcdf81daba8fa24 \
+  --document-name AWS-StartPortForwardingSession \
+  --parameters '{"portNumber":["8000"],"localPortNumber":["8080"]}'
 ```
 
 **Last verified on AWS (2026-12-09):** everything in this section: login, JWT authorization in Swagger UI,

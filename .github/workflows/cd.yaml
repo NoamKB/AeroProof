@@ -1,7 +1,7 @@
 name: CD
 
 # Every push to main (a merged PR) deploys that commit to the EC2 app host:
-# build and push both images to ECR, start the instance if needed, deploy over SSM, check health.
+# build and push the three images to ECR, start the instance if needed, deploy over SSM, check health.
 # CI already ran lint and tests on the PR, and the ruleset blocks a merge without them.
 on:
   push:
@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        service: [compliance-api, ai-worker]
+        service: [compliance-api, ai-worker, frontend]
     env:
       SERVICE: ${{ matrix.service }}
 
@@ -155,7 +155,7 @@ jobs:
           echo "status: $STATUS"
           [ "$STATUS" = Success ]
 
-      # From outside: port 80 is reachable and serves this commit
+      # From outside: port 80 (the frontend, which forwards /health to the API) serves this commit
       - name: Check the public health endpoint
         run: |
           BODY=""
