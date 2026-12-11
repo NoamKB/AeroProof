@@ -32,6 +32,7 @@ a short project).
 | IAM role (GitHub Actions CD, OIDC) | `aeroproof-github-cd` | 5.6 |
 | CloudFront distribution | `aeroproof-cdn` (`E3AJQ61VXBUP8A`) | M9 |
 | CloudWatch alarm | `aeroproof-dlq-not-empty` | M9 |
+| RDS manual snapshot | `aeroproof-db-pre-m9-reset` (the database before the M9 reset; synthetic data only, deletable after the demo) | M9 |
 
 All commands below assume:
 
