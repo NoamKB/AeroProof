@@ -30,6 +30,8 @@ a short project).
 | Elastic IP | `aeroproof-app-eip` | 5.5b |
 | SSM parameter (SecureString) | `/aeroproof/prod/env` | 5.5c |
 | IAM role (GitHub Actions CD, OIDC) | `aeroproof-github-cd` | 5.6 |
+| CloudFront distribution | `aeroproof-cdn` (`E3AJQ61VXBUP8A`) | M9 |
+| CloudWatch alarm | `aeroproof-dlq-not-empty` | M9 |
 
 All commands below assume:
 
@@ -354,7 +356,7 @@ even a laptop with the password.
 
 | Security group | ID | Inbound | Outbound |
 |---|---|---|---|
-| `aeroproof-app-sg` (EC2) | `sg-030ab932577071423` | TCP 80 from `0.0.0.0/0` (the demo; added in step 5.5b). No port 22: access is through SSM | all (default): EC2 must reach ECR, SQS, S3, SSM and RDS |
+| `aeroproof-app-sg` (EC2) | `sg-030ab932577071423` | TCP 80 from the CloudFront origin-facing prefix list `com.amazonaws.global.cloudfront.origin-facing` (`pl-fab65393`) only, since M9 (step 5.5b–M8: from `0.0.0.0/0`). No port 22: access is through SSM | all (default): EC2 must reach ECR, SQS, S3, SSM and RDS |
 | `aeroproof-db-sg` (RDS) | `sg-0f9812c913d9fc427` | TCP 5432 from `aeroproof-app-sg` only | all (default) |
 
 **Tags:** `Name=<group name>`, `Project=aeroproof`, `Owner=noam`
@@ -380,9 +382,13 @@ DB_SG=$(aws ec2 create-security-group --group-name aeroproof-db-sg \
 aws ec2 authorize-security-group-ingress --group-id "$DB_SG" \
   --protocol tcp --port 5432 --source-group "$APP_SG"
 
+# M9: port 80 from CloudFront only (the prefix list counts as about 55 rules of the group's 60)
 aws ec2 authorize-security-group-ingress --group-id "$APP_SG" \
-  --ip-permissions 'IpProtocol=tcp,FromPort=80,ToPort=80,IpRanges=[{CidrIp=0.0.0.0/0,Description=AeroProof demo HTTP}]'
+  --ip-permissions 'IpProtocol=tcp,FromPort=80,ToPort=80,PrefixListIds=[{PrefixListId=pl-fab65393,Description=CloudFront origin-facing only}]'
 ```
+
+Until M9 the port 80 rule was `IpRanges=[{CidrIp=0.0.0.0/0}]`; M9 added the prefix-list rule, then
+removed that one with `aws ec2 revoke-security-group-ingress --group-id "$APP_SG" --protocol tcp --port 80 --cidr 0.0.0.0/0`.
 
 **Verification:**
 
@@ -391,7 +397,7 @@ aws ec2 describe-security-groups --filters 'Name=group-name,Values=aeroproof-*' 
   --query 'SecurityGroups[].{name:GroupName,id:GroupId,inbound:IpPermissions}' --output json
 ```
 
-Expected: `aeroproof-app-sg` with one rule, TCP 80–80 from `0.0.0.0/0`; `aeroproof-db-sg` with one rule, TCP
+Expected: `aeroproof-app-sg` with one rule, TCP 80–80 from `PrefixListIds` `pl-fab65393` and no `IpRanges`; `aeroproof-db-sg` with one rule, TCP
 5432–5432, `UserIdGroupPairs` → the `aeroproof-app-sg` ID, and no `IpRanges`.
 
 ---
@@ -760,8 +766,8 @@ instance gets its config back, and the DB password never sits in a file outside 
 |---|---|
 | Type | `SecureString`, encrypted with the AWS managed key `alias/aws/ssm` |
 | Tier | Standard (free) |
-| Keys in the value | `API_PORT`, `AWS_REGION`, `SQS_QUEUE_URL`, `S3_BUCKET`, `DATABASE_URL`; from M2: `JWT_SECRET`, `REVIEWER_USERNAME`, `REVIEWER_PASSWORD_HASH`, `SERVICE_TOKEN`; from M3: `OPENAI_API_KEY`; from M5 (for ai-worker): `ANTHROPIC_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` (template: `.env.example`). The API refuses to start without the auth keys and the OpenAI key; the worker starts without the M5 keys, but assessments then fail (`model_not_configured`) or run untraced |
-| Not in the value | `IMAGE_REGISTRY`, `IMAGE_TAG`, `LANGFUSE_TRACING_ENVIRONMENT=production`: `deploy.sh` appends them on each deploy |
+| Keys in the value | from M9: `ORIGIN_VERIFY_SECRET` (the CloudFront origin header value; `deploy.sh` refuses to deploy without it); `API_PORT`, `AWS_REGION`, `SQS_QUEUE_URL`, `S3_BUCKET`, `DATABASE_URL`; from M2: `JWT_SECRET`, `REVIEWER_USERNAME`, `REVIEWER_PASSWORD_HASH`, `SERVICE_TOKEN`; from M3: `OPENAI_API_KEY`; from M5 (for ai-worker): `ANTHROPIC_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` (template: `.env.example`). The API refuses to start without the auth keys and the OpenAI key; the worker starts without the M5 keys, but assessments then fail (`model_not_configured`) or run untraced |
+| Not in the value | `IMAGE_REGISTRY`, `IMAGE_TAG`, `LANGFUSE_TRACING_ENVIRONMENT=production`, `COOKIE_SECURE=true`: `deploy.sh` appends them on each deploy |
 | Who can read it | the EC2 role (scoped to `/aeroproof/prod/*`, see the role section), and anyone with administrator access to the shared account |
 
 **Tags:** `Project=aeroproof`, `Owner=noam`
@@ -973,3 +979,102 @@ aws iam simulate-principal-policy \
 Expected: `trust: identical`, `inline: identical`, no attached policies; `StartInstances`
 `allowed`, `StopInstances` and `GetParameter` `implicitDeny`. The trust policy itself is proven
 by the first CD run (it can only be exercised from a GitHub Actions run on `main`).
+
+---
+
+## CloudFront: `aeroproof-cdn` (HTTPS in front of the app host, M9)
+
+**Resource:** the public HTTPS address of AeroProof, `https://djlguxf66f5bg.cloudfront.net`
+(distribution `E3AJQ61VXBUP8A`). Browsers talk TLS to CloudFront; CloudFront talks plain HTTP to
+the EC2 port 80 (the frontend). decisions.md R23.
+
+**Region:** global (CloudFront); the origin is in `eu-north-1`.
+
+**Configuration:**
+
+| Setting | Value | Why |
+|---|---|---|
+| Certificate | CloudFront default (`*.cloudfront.net`) | No custom domain. With the default certificate CloudFront keeps its default TLS policy (old TLS versions stay allowed for old clients); browsers negotiate TLS 1.2/1.3 |
+| Viewer protocol | `redirect-to-https` | Plain HTTP gets a 301 to HTTPS |
+| Origin | `ec2-13-53-103-7.eu-north-1.compute.amazonaws.com` (the Elastic IP's DNS name; CloudFront needs a name, not an IP), port 80, `http-only`, read timeout 60 s | The origin has no certificate. **This leg is not TLS-encrypted** (R23 limitation) |
+| Origin custom header | `x-origin-verify: <ORIGIN_VERIFY_SECRET>` | The frontend answers 403 without it: only this distribution can use the origin. CloudFront overwrites a viewer-sent header of the same name. The value is visible to anyone who can read the distribution config in the shared account |
+| Cache policy | `Managed-CachingDisabled` | Nothing is cached: every response is private or dynamic |
+| Origin request policy | `Managed-AllViewer` | Forwards cookies (the session), query strings and all headers (uploads' `content-type`) |
+| Response headers policy | `Managed-SecurityHeadersPolicy` | HSTS (1 year), `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`, `X-XSS-Protection` |
+| Methods | all seven | Uploads, review, approve |
+| Price class / HTTP | `PriceClass_100`, HTTP/2 and 3, IPv6 on | Cheapest edges; within the free tier for the demo |
+
+**Tags:** `Name=aeroproof-cdn`, `Project=aeroproof`, `Owner=noam`
+
+**Creation method:** AWS API (`CreateDistributionWithTags`, M9, 2026-12-11), the secret generated by
+`secretsmanager get-random-password` (nothing stored in Secrets Manager) and written to
+`/aeroproof/prod/env` (version 5) in the same step.
+
+**CLI equivalent** (the secret never printed; `DIST_CONFIG` is a file with the settings above):
+
+```bash
+SECRET=$(aws secretsmanager get-random-password --password-length 48 --exclude-punctuation \
+  --query RandomPassword --output text)
+# append ORIGIN_VERIFY_SECRET=$SECRET to /aeroproof/prod/env (SSM section, "Adding keys"), then:
+jq --arg s "$SECRET" '.Origins.Items[0].CustomHeaders.Items[0].HeaderValue = $s' "$DIST_CONFIG" > "$WORK/dist.json"
+aws cloudfront create-distribution-with-tags --distribution-config-with-tags \
+  "{\"DistributionConfig\": $(cat "$WORK/dist.json"), \"Tags\": {\"Items\": [{\"Key\":\"Project\",\"Value\":\"aeroproof\"},{\"Key\":\"Owner\",\"Value\":\"noam\"},{\"Key\":\"Name\",\"Value\":\"aeroproof-cdn\"}]}}"
+unset SECRET
+```
+
+**Changing the secret:** write the new value to both places (the parameter, then
+`update-distribution` with the new header), wait until the distribution is `Deployed`, then redeploy
+(runbook §3). Between the two steps the site answers 403.
+
+**Verification:**
+
+```bash
+aws cloudfront get-distribution --id E3AJQ61VXBUP8A \
+  --query 'Distribution.{status:Status,domain:DomainName,viewer:DistributionConfig.DefaultCacheBehavior.ViewerProtocolPolicy,cache:DistributionConfig.DefaultCacheBehavior.CachePolicyId,origin:DistributionConfig.Origins.Items[0].CustomOriginConfig.OriginProtocolPolicy}'
+bash infra/smoke.sh https://djlguxf66f5bg.cloudfront.net "$(git rev-parse origin/main)" http://13.53.103.7
+```
+
+Expected: `Deployed`, `redirect-to-https`, `4135ea2d-…` (CachingDisabled), `http-only`; the smoke test
+passes (it also shows the Elastic IP does not answer from the internet).
+
+**GitHub variables (CD):** `APP_URL=https://djlguxf66f5bg.cloudfront.net`, `ORIGIN_URL=http://13.53.103.7`.
+
+---
+
+## CloudWatch alarm: `aeroproof-dlq-not-empty`
+
+**Resource:** goes to `ALARM` when a job has failed all its attempts and sits in `aeroproof-jobs-dlq`.
+**State only:** no SNS topic, no email (owner, 2026-12-11); the runbook (§2a, §5) reads the state.
+
+**Region:** `eu-north-1`
+
+**Configuration:** metric `AWS/SQS` `ApproximateNumberOfMessagesVisible`, `QueueName=aeroproof-jobs-dlq`,
+statistic `Maximum`, period 60 s, 1 of 1 data points `> 0`, missing data `notBreaching` (an idle queue
+sends no data), actions disabled.
+
+**Tags:** `Project=aeroproof`, `Owner=noam`
+
+**Creation method:** AWS API (`PutMetricAlarm`, M9).
+
+**CLI equivalent:**
+
+```bash
+aws cloudwatch put-metric-alarm --alarm-name aeroproof-dlq-not-empty \
+  --alarm-description "AeroProof: a job failed all its attempts and is in aeroproof-jobs-dlq (runbook §4)." \
+  --namespace AWS/SQS --metric-name ApproximateNumberOfMessagesVisible \
+  --dimensions Name=QueueName,Value=aeroproof-jobs-dlq \
+  --statistic Maximum --period 60 --evaluation-periods 1 --datapoints-to-alarm 1 \
+  --threshold 0 --comparison-operator GreaterThanThreshold \
+  --treat-missing-data notBreaching --no-actions-enabled \
+  --tags Key=Project,Value=aeroproof Key=Owner,Value=noam
+```
+
+**Verification:**
+
+```bash
+aws cloudwatch describe-alarms --alarm-names aeroproof-dlq-not-empty \
+  --query 'MetricAlarms[0].[StateValue,StateReason]' --output text
+```
+
+Expected: `OK` with an empty DLQ; `ALARM` within a few minutes of a message arriving (runbook §8).
+

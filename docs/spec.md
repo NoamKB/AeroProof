@@ -58,7 +58,7 @@ The frontend calls only compliance-api, which stores data and queues jobs. ai-wo
 
 | Service | Responsibility | Owns |
 |---|---|---|
-| frontend | Workspace UI: documents, plan checklist, matrix, evidence, review. English UI, Hebrew content right to left. Keeps the reviewer's JWT in an httpOnly cookie and forwards `/api/*` to compliance-api (decisions R22) | nothing |
+| frontend | Workspace UI: documents, plan checklist, matrix, evidence, review. English UI, Hebrew content right to left. Keeps the reviewer's JWT in an httpOnly, `Secure` cookie and forwards `/api/*` to compliance-api, never `/internal/*` (decisions R22); answers only requests that came through our CloudFront distribution (R23) | nothing |
 | compliance-api | Auth, requirements, documents, runs, findings, review, export. **Retrieval module** (hybrid search, the only component that calls the embedding model) | DB, S3 bucket, SQS producer |
 | ai-worker | Stateless SQS consumer: document parsing and chunking, planning call, assessment agent | nothing; reads and writes only through compliance-api |
 
@@ -117,7 +117,7 @@ finalize → rationale + suggested fix → POST finding · compliance-api: verif
 | Reliability | The UI never waits on an LLM. Jobs are idempotent (finding upserted per run item), so redelivery creates no duplicate |
 | Traceability | Each finding stores model, prompt version, chunk IDs and Langfuse trace ID |
 | Errors | Every non-2xx returns `{error: {code, message, request_id}}`, plus an optional `details` object when the client needs data (e.g. the existing document ID) |
-| Security | Private S3, IAM instance role (no AWS keys on the box), GitHub → AWS through OIDC (no stored keys), service token between services, secrets in SSM Parameter Store, written to the instance at deploy |
+| Security | HTTPS through CloudFront; the server reachable only from our distribution (security group + secret origin header); credentials and confidential manuals through the SSM tunnel until the CloudFront → EC2 leg is encrypted (R23). Private S3, IAM instance role (no AWS keys on the box), GitHub → AWS through OIDC (no stored keys), service token between services, secrets in SSM Parameter Store, written to the instance at deploy |
 | Cost | Tool-call cap per requirement, provider budget limits, login before any token spend. Estimate ≈ $5 per 15-requirement run on Opus 5.5 |
 
 **Failure behavior**
@@ -157,7 +157,8 @@ erDiagram
 
 ```mermaid
 flowchart LR
-  U[Browser] -->|HTTPS| EC2
+  U[Browser] -->|HTTPS| CF[CloudFront] -->|HTTP + origin header| EC2
+  OP[Operator] -->|SSM tunnel| EC2
   GH[GitHub Actions] -->|images| ECR[(ECR)] --> EC2
   GH -->|OIDC role · deploy via SSM| EC2
   subgraph AWS
@@ -170,7 +171,7 @@ flowchart LR
   EC2 --> EXT[Claude API · OpenAI · Langfuse]
 ```
 
-One EC2 instance in `eu-north-1` runs the three containers. Its IAM role grants S3 and SQS access, so no AWS keys are stored on it (the containers share it: decisions R11). All state is in RDS and S3, so EC2 can be rebuilt from the ECR images. CloudWatch collects logs and alarms when a job lands in the DLQ. Only the frontend port is public, and it proxies `/api/*` to compliance-api. **CI** (every PR): lint, unit and API tests, frontend build. **CD** (merge to `main`): an OIDC role (no stored keys) builds → ECR → starts EC2 if stopped → deploys over SSM Run Command (no SSH) → checks both `/health` report the new commit, then a smoke test (decisions R12, R13). Local dev and CI use PostgreSQL + pgvector in Docker.
+One EC2 instance in `eu-north-1` runs the three containers. Its IAM role grants S3 and SQS access, so no AWS keys are stored on it (the containers share it: decisions R11). All state is in RDS and S3, so EC2 can be rebuilt from the ECR images. CloudWatch alarms (state only, no notification) when a job lands in the DLQ. Browsers reach the frontend over HTTPS through CloudFront; the security group admits only CloudFront, and the frontend answers only requests that carry the distribution's secret origin header; it proxies `/api/*` to compliance-api. A second frontend on the server's loopback serves the SSM tunnel (decisions R23). **CI** (every PR): lint, unit and API tests, frontend build. **CD** (merge to `main`): an OIDC role (no stored keys) builds → ECR → starts EC2 if stopped → deploys over SSM Run Command (no SSH) → checks every service reports the new commit, the origin check, a ping job through the queue and signed-in reads → a public smoke test through CloudFront (`infra/smoke.sh`; decisions R12, R13, R23). Local dev and CI use PostgreSQL + pgvector in Docker.
 
 ## 9. Test plan
 

@@ -1,5 +1,6 @@
-# The three services, as they run in production (EC2). Only the frontend is public (port 80);
-# it signs the reviewer in and forwards /api/* to compliance-api inside the compose network.
+# The three services, as they run in production (EC2). Only the frontend is public (port 80, reachable
+# only from CloudFront, decisions R23); it signs the reviewer in and forwards /api/* to compliance-api
+# inside the compose network. On AWS (profile "aws") a second frontend serves the SSM tunnel.
 # Production: images come from ECR, settings from .env next to this file (never in Git).
 # Local:      docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
 #             (the local file builds the images and adds Postgres + a fake AWS)
@@ -16,14 +17,32 @@ services:
 
   frontend:
     image: ${IMAGE_REGISTRY:-aeroproof}/frontend:${IMAGE_TAG:-local}
-    # No env_file: the browser-facing service needs no secret. The JWT stays in an httpOnly cookie
+    # No env_file: the browser-facing service gets no app secret. The JWT stays in an httpOnly cookie
     environment:
       API_URL: http://compliance-api:8000
-      COOKIE_SECURE: ${COOKIE_SECURE:-false}  # true once the site is served over HTTPS (M9)
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}  # deploy.sh sets true on AWS: browsers reach it over HTTPS
+      # Set on AWS: every request must carry CloudFront's x-origin-verify header (decisions R23).
+      # Empty locally: no check
+      ORIGIN_VERIFY_SECRET: ${ORIGIN_VERIFY_SECRET:-}
     ports:
-      - "80:3000"  # public
+      - "80:3000"  # public; the security group admits only CloudFront
     # Started after compliance-api: on the first M8 deploy the old API container still holds port 80
     # and must be replaced (now on 127.0.0.1:8000) before this one can take it
+    depends_on:
+      - compliance-api
+    restart: unless-stopped
+
+  # The same UI for the SSM tunnel (runbook §7), bound to the server's loopback, so only SSM port
+  # forwarding reaches it. No CloudFront header check (the tunnel cannot add one) and no Secure
+  # cookie (the browser talks to http://localhost; SSM encrypts the connection end to end).
+  frontend-tunnel:
+    image: ${IMAGE_REGISTRY:-aeroproof}/frontend:${IMAGE_TAG:-local}
+    profiles: ["aws"]  # AWS only: deploy.sh sets COMPOSE_PROFILES=aws
+    environment:
+      API_URL: http://compliance-api:8000
+      COOKIE_SECURE: "false"
+    ports:
+      - "127.0.0.1:3080:3000"
     depends_on:
       - compliance-api
     restart: unless-stopped

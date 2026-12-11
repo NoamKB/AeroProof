@@ -20,16 +20,20 @@ LOCK_WAIT_SECONDS=300
 
 log() { echo "[deploy] $*"; }
 
+# Also run the SSM-tunnel frontend (docker-compose.yml, profile "aws"), for every compose command
+export COMPOSE_PROFILES=aws
+
 # Read one KEY=value from .env without sourcing it (sourcing would execute its content)
 env_value() { sed -n "s/^$1=//p" "$APP_DIR/.env"; }
 
-# Wait until a /health URL answers with this commit's version.
+# Wait until a /health URL answers with this commit's version. An optional third argument is a
+# request header (the public frontend needs CloudFront's origin header).
 # A deadline on bash's SECONDS counter, so the time spent in curl counts too.
 wait_for_version() {
-  local name="$1" url="$2" body=""
+  local name="$1" url="$2" header="${3:-x-none: 1}" body=""
   local deadline=$((SECONDS + HEALTH_TIMEOUT_SECONDS))
   while ((SECONDS < deadline)); do
-    body=$(curl -fsS --max-time 2 "$url" 2>/dev/null || true)
+    body=$(curl -fsS --max-time 2 -H "$header" "$url" 2>/dev/null || true)
     if [[ "$body" == *"\"version\":\"$SHA\""* ]]; then
       log "$name healthy: $body"
       return 0
@@ -74,11 +78,15 @@ aws ssm get-parameter --region "$REGION" --name "$PARAMETER" --with-decryption \
 # "aeroproof" namespace of the ECR repositories (aeroproof/compliance-api, aeroproof/ai-worker,
 # aeroproof/frontend).
 # LANGFUSE_TRACING_ENVIRONMENT: this host's traces are "production" in Langfuse (decisions A23)
+# COOKIE_SECURE: browsers reach the public frontend over HTTPS only (CloudFront, decisions R23)
 {
   echo "IMAGE_REGISTRY=${REGISTRY}/aeroproof"
   echo "IMAGE_TAG=${SHA}"
   echo "LANGFUSE_TRACING_ENVIRONMENT=production"
+  echo "COOKIE_SECURE=true"
 } >> .env.new
+# Without the origin secret the public frontend would answer anyone: refuse to deploy
+grep -q '^ORIGIN_VERIFY_SECRET=.\+' .env.new || { log "ORIGIN_VERIFY_SECRET missing in $PARAMETER"; exit 1; }
 mv .env.new .env
 umask 022
 log ".env written (keys: $(cut -d= -f1 .env | tr '\n' ' '))"
@@ -100,11 +108,16 @@ docker compose run --rm --no-deps compliance-api alembic upgrade head
 docker compose up -d --remove-orphans
 
 # 6. The services run this commit (compliance-api's and ai-worker's ports are reachable from the
-#    instance only). The frontend's /health forwards the API's: it proves the public port 80 serves
-#    the UI and that the UI reaches the API.
+#    instance only). The frontend's /health forwards the API's: it proves port 80 serves the UI and
+#    that the UI reaches the API. Without CloudFront's header the public frontend must refuse (403).
+ORIGIN_HEADER="x-origin-verify: $(env_value ORIGIN_VERIFY_SECRET)"
 wait_for_version compliance-api "http://127.0.0.1:8000/health"
 wait_for_version ai-worker "http://127.0.0.1:8001/health"
-wait_for_version frontend "http://127.0.0.1/health"
+wait_for_version frontend "http://127.0.0.1/health" "$ORIGIN_HEADER"
+wait_for_version frontend-tunnel "http://127.0.0.1:3080/health"
+code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1/health)
+[ "$code" = 403 ] || { log "frontend answered $code without the origin header (expected 403)"; false; }
+log "frontend refuses requests without the origin header"
 
 # 7. Smoke test: one ping job through the real queue (sent with the instance role)
 aws sqs send-message --region "$REGION" --queue-url "$(env_value SQS_QUEUE_URL)" \
@@ -124,6 +137,18 @@ while ((SECONDS < smoke_deadline)); do
 done
 smoke_processed || { log "smoke job not processed within ${SMOKE_TIMEOUT_SECONDS}s"; false; }
 log "smoke job processed"
+
+# 7b. Signed-in reads through the UI's /api proxy (cookie → JWT → compliance-api → database).
+#     A reviewer token is made inside compliance-api (it holds JWT_SECRET) and never printed.
+TOKEN=$(docker compose exec -T compliance-api python -c \
+  "from app.auth import create_access_token; from app.config import get_settings; print(create_access_token(get_settings().reviewer_username)[0])")
+for path in documents requirements runs; do
+  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "$ORIGIN_HEADER" \
+    -b "aeroproof_token=$TOKEN" "http://127.0.0.1/api/$path")
+  [ "$code" = 200 ] || { unset TOKEN; log "GET /api/$path signed in answered $code"; false; }
+done
+unset TOKEN
+log "signed-in reads ok: documents, requirements, runs"
 
 # 8. Free disk space: remove images no container uses (previous commits)
 docker image prune -af > /dev/null
