@@ -60,6 +60,10 @@ services:
       aws-init:
         condition: service_completed_successfully
 
+  frontend:
+    build:
+      context: ./frontend
+
   ai-worker:
     build:
       context: ./ai-worker

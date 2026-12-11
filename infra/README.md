@@ -18,6 +18,7 @@ a short project).
 | S3 bucket | `noam-aeroproof-documents` | 5.2 |
 | ECR repository | `aeroproof/compliance-api` | 5.3 |
 | ECR repository | `aeroproof/ai-worker` | 5.3 |
+| ECR repository | `aeroproof/frontend` | M8 |
 | VPC subnet | `aeroproof-db-1a` | 5.4 |
 | RDS DB subnet group | `aeroproof-db-subnet-group` | 5.4 |
 | Security group (EC2) | `aeroproof-app-sg` | 5.4 |
@@ -195,18 +196,18 @@ tags.
 
 ---
 
-## ECR: `aeroproof/compliance-api` and `aeroproof/ai-worker`
+## ECR: `aeroproof/compliance-api`, `aeroproof/ai-worker` and `aeroproof/frontend`
 
-**Resource:** two private ECR repositories, one per service image. CD builds the images and
+**Resource:** three private ECR repositories, one per service image (`aeroproof/frontend` added in M8). CD builds the images and
 pushes them here; EC2 pulls them for `docker compose up`.
 
 **Region:** `eu-north-1`
 Registry: `<account-id>.dkr.ecr.eu-north-1.amazonaws.com` (the `ECR_REGISTRY` GitHub variable;
 `docker login` uses it). Image URIs: `<registry>/aeroproof/compliance-api:<git sha>` and
-`<registry>/aeroproof/ai-worker:<git sha>`. On EC2, `.env` holds `IMAGE_REGISTRY=<registry>/aeroproof`
+`<registry>/aeroproof/ai-worker:<git sha>`, `<registry>/aeroproof/frontend:<git sha>`. On EC2, `.env` holds `IMAGE_REGISTRY=<registry>/aeroproof`
 (registry plus namespace: everything before `/<service>` in `docker-compose.yml`).
 
-**Configuration** (same for both):
+**Configuration** (same for all three):
 
 | Setting | Value | Why |
 |---|---|---|
@@ -218,12 +219,12 @@ Registry: `<account-id>.dkr.ecr.eu-north-1.amazonaws.com` (the `ECR_REGISTRY` Gi
 
 **Tags:** `Project=aeroproof`, `Owner=noam`
 
-**Creation method:** AWS Console (step 5.3); tags added in the Console after creation.
+**Creation method:** AWS Console (step 5.3); tags added in the Console after creation. `aeroproof/frontend`: AWS CLI (M8), the command below.
 
 **CLI equivalent:**
 
 ```bash
-for repo in aeroproof/compliance-api aeroproof/ai-worker; do
+for repo in aeroproof/compliance-api aeroproof/ai-worker aeroproof/frontend; do
   aws ecr create-repository --repository-name "$repo" \
     --image-tag-mutability IMMUTABLE \
     --image-scanning-configuration scanOnPush=true \
@@ -236,18 +237,18 @@ done
 
 ```bash
 aws ecr describe-repositories \
-  --repository-names aeroproof/compliance-api aeroproof/ai-worker \
+  --repository-names aeroproof/compliance-api aeroproof/ai-worker aeroproof/frontend \
   --query 'repositories[].[repositoryName, imageTagMutability, imageScanningConfiguration.scanOnPush, encryptionConfiguration.encryptionType]' \
   --output table
 
-for repo in aeroproof/compliance-api aeroproof/ai-worker; do
+for repo in aeroproof/compliance-api aeroproof/ai-worker aeroproof/frontend; do
   aws ecr list-tags-for-resource --output json \
     --resource-arn "$(aws ecr describe-repositories --repository-names "$repo" \
       --query 'repositories[0].repositoryArn' --output text)"
 done
 ```
 
-Expected: both repositories with `IMMUTABLE`, `True`, `AES256`; each with the tags
+Expected: all three repositories with `IMMUTABLE`, `True`, `AES256`; each with the tags
 `Project=aeroproof` and `Owner=noam`.
 
 ---
@@ -581,7 +582,7 @@ aws iam add-role-to-instance-profile \
 ```
 
 To change the inline policy later: edit the JSON file, then run `put-role-policy` again (it
-replaces the stored version).
+replaces the stored version). M8 added `aeroproof/frontend` to the pull statement this way.
 
 **Verification:**
 
@@ -905,7 +906,7 @@ What `aeroproof-cd` allows:
 | Sid | Allows | Used by CD for |
 |---|---|---|
 | `EcrLogin` | `ecr:GetAuthorizationToken` (cannot be scoped) | ECR login |
-| `EcrPushOurImages` | push actions, `BatchGetImage`, `DescribeImages` on the two AeroProof repositories | Push images; skip the push when the immutable SHA tag already exists |
+| `EcrPushOurImages` | push actions, `BatchGetImage`, `DescribeImages` on the three AeroProof repositories (`aeroproof/frontend` since M8) | Push images; skip the push when the immutable SHA tag already exists |
 | `StartOurInstance` | `ec2:StartInstances` on `aeroproof-app` only | Start the instance if stopped (R12) |
 | `WatchInstanceState` | `ec2:DescribeInstances`, `ec2:DescribeInstanceStatus`, `ssm:DescribeInstanceInformation` (cannot be scoped) | Wait for EC2 and SSM readiness (R12) |
 | `RunDeployCommandOnOurInstance` | `ssm:SendCommand` with `AWS-RunShellScript` on `aeroproof-app` only | The deploy command |
