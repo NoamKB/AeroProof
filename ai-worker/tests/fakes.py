@@ -57,6 +57,7 @@ class ScriptedModel(BaseChatModel):
     script: list = []
     calls: list[tuple[str, list[BaseMessage]]] = []  # (kind, messages): kind is "agent" or a schema
     bound_tools: list[str] = []
+    bound_kwargs: dict = {}  # what bind_tools got besides the tools, e.g. cache_control
 
     @property
     def _llm_type(self) -> str:
@@ -85,6 +86,7 @@ class ScriptedModel(BaseChatModel):
 
     def bind_tools(self, tools, **kwargs):
         self.bound_tools = [convert_to_openai_tool(t)["function"]["name"] for t in tools]
+        self.bound_kwargs = kwargs
         return self
 
     def with_structured_output(self, schema, *, include_raw=False, method="function_calling", **kw):
