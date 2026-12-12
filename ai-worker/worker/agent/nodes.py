@@ -38,12 +38,20 @@ def decompose(state: State, model: BaseChatModel, prompts: dict[str, str]):
     return {"obligations": result.obligations}
 
 
+# Anthropic automatic prompt caching: the API puts a breakpoint on the request's last block and
+# moves it forward as the investigation grows, so each agent turn reads what the previous turn
+# sent (system prompt, tools, history, earlier tool results) from the cache instead of paying for
+# it again. The default 5-minute lifetime is enough: turns follow each other within seconds.
+# Only the agent turns: decompose and finalize are single requests, never resent.
+CACHE_CONTROL = {"type": "ephemeral"}
+
+
 def agent(state: State, model: BaseChatModel, prompts: dict[str, str]):
     """Execute one investigation turn using the available tools.
     Initialize the conversation on the first turn and preserve
     the investigation history across subsequent turns.
     """
-    model_with_tools = model.bind_tools(tools)
+    model_with_tools = model.bind_tools(tools, cache_control=CACHE_CONTROL)
 
     if not state["messages"]:
         # If there are no messages, we need to start the conversation with the model
