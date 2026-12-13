@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import useSWR from "swr";
+import { Loader2Icon } from "lucide-react";
 
 import { EmptyState, ErrorNote, PageHeader, Section } from "@/components/app-shell";
 import { RunProgress } from "@/components/run-progress";
@@ -105,6 +106,7 @@ function NewReviewForm() {
       <div className="mt-4 flex items-center justify-between gap-4">
         <p className="text-sm text-ink-soft">Hebrew or English. Nothing is assessed until you approve the checklist.</p>
         <Button type="submit" disabled={busy || !text.trim()}>
+          {busy && <Loader2Icon className="animate-spin" aria-hidden="true" />}
           {busy ? "Planning…" : "Plan the checklist"}
         </Button>
       </div>
