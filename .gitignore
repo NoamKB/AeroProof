@@ -1,6 +1,9 @@
 # Real aviation manuals and local data: never commit
 data/
 
+# Presentation: presenter guide, real-manual screenshot, demo recording (local only)
+docs/presentation/local/
+
 # macOS
 .DS_Store
 
