@@ -126,5 +126,12 @@
       animation-duration: 0.01ms !important;
       transition-duration: 0.01ms !important;
     }
+    /* A near-zero looping animation flickers: the live dots keep their solid core, spinners stand still */
+    .animate-ping {
+      display: none !important;
+    }
+    .animate-spin {
+      animation: none !important;
+    }
   }
 }
