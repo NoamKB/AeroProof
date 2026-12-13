@@ -34,8 +34,8 @@ export const JOB_STATUS: Record<JobStatus, string> = {
 };
 
 export const DOCUMENT_STATUS: Record<DocumentStatus, string> = {
-  queued: "Waiting",
-  processing: "Indexing",
+  queued: "Queued",
+  processing: "Processing",
   ready: "Ready",
   failed: "Failed",
 };

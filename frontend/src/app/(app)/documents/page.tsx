@@ -3,9 +3,11 @@
 import { useRef, useState } from "react";
 import useSWR from "swr";
 import { toast } from "sonner";
+import { Loader2Icon } from "lucide-react";
 
 import { EmptyState, ErrorNote, PageHeader, Section } from "@/components/app-shell";
-import { DarkLamp, Lamp } from "@/components/lamp";
+import { IngestionSteps } from "@/components/ingestion-steps";
+import { Lamp } from "@/components/lamp";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -77,7 +79,7 @@ function DocumentStatusCell({ doc }: { doc: ManualDocument }) {
       </span>
     );
   }
-  return <DarkLamp size="sm">{DOCUMENT_STATUS[doc.status]}…</DarkLamp>;
+  return <IngestionSteps current={doc.status} />;
 }
 
 function UploadForm({ onUploaded }: { onUploaded: () => void }) {
@@ -93,7 +95,7 @@ function UploadForm({ onUploaded }: { onUploaded: () => void }) {
     setError(null);
     try {
       const doc = await api<ManualDocument>("/documents", { method: "POST", body: form });
-      toast.success(`${doc.doc_type} added. Indexing has started.`);
+      toast.success(`${doc.doc_type} uploaded and queued for indexing.`);
       formRef.current?.reset();
       onUploaded();
     } catch (e) {
@@ -127,8 +129,14 @@ function UploadForm({ onUploaded }: { onUploaded: () => void }) {
         <Input id="file" name="file" type="file" accept=".pdf,.docx" required className="file:mr-3 file:font-medium" />
       </div>
       <Button type="submit" disabled={busy} className="h-9">
+        {busy && <Loader2Icon className="animate-spin" aria-hidden="true" />}
         {busy ? "Uploading…" : "Add manual"}
       </Button>
+      {busy && (
+        <div className="md:col-span-4">
+          <IngestionSteps current="uploading" />
+        </div>
+      )}
       {error && (
         <div className="md:col-span-4">
           <ErrorNote>{error}</ErrorNote>
