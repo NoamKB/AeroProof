@@ -19,7 +19,7 @@ const plexHebrew = IBM_Plex_Sans_Hebrew({
 });
 
 export const metadata: Metadata = {
-  title: "AeroProof",
+  title: "ReguAir",
   description: "Evidence-linked compliance review of operator manuals",
 };
 

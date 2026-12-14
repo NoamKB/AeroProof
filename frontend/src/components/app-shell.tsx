@@ -83,7 +83,7 @@ export function Wordmark({ inverted = true }: { inverted?: boolean }) {
         <path d="M3 20 L7 9" stroke="var(--magenta)" strokeWidth="2" strokeLinecap="round" />
         <path d="M19 20 L15 9" stroke="var(--magenta)" strokeWidth="2" strokeLinecap="round" />
       </svg>
-      AeroProof
+      ReguAir
     </span>
   );
 }

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AeroProof: staff review</title>
+<title>ReguAir: staff review</title>
 <style>
 /* ------------------------------------------------------------------------------------------
    Tokens. One colour per actor, used the same way on every slide and in every Explorer view:
@@ -18,7 +18,7 @@
   --ai: #a1185a; --ai-wash: #f7e6ee; --ai-bright: #f0679f;
   --code: #1f5c99; --code-wash: #e2ecf7; --code-bright: #79b0ea;
   --human: #0c746e; --human-wash: #dcf0ed; --human-bright: #5fcbbf;
-  --data: #4e3f92; --data-wash: #ebe8f6;
+  --data: #7a3fc0; --data-wash: #f1e9fc;
   --infra: #56677d; --infra-wash: #e8edf2;
   --green: #1d7a4c; --amber: #e3a21a; --red: #c1302a; --slate: #5c6878;
   --sans: "IBM Plex Sans", "IBM Plex Sans Hebrew", system-ui, sans-serif;
@@ -78,50 +78,37 @@ h1 { font-size: 48px; line-height: 1.12; font-weight: 600; letter-spacing: -0.01
 .dark .btn:hover { background: var(--night-3); }
 
 /* 1 · Title */
-#s1 .glide { position: absolute; inset: 0; pointer-events: none; }
-#s1 .title { position: absolute; left: 80px; top: 196px; }
-#s1 .name { font-size: 132px; font-weight: 600; letter-spacing: -0.035em; line-height: 1; }
-#s1 .what { font-size: 52px; font-weight: 500; margin-top: 14px; max-width: 980px; line-height: 1.15; letter-spacing: -0.015em; color: var(--on-night); }
-#s1 .tagline { margin: 26px 0 0; font-size: 26px; line-height: 1.45; max-width: 860px; color: var(--on-night-soft); }
-#s1 .intro { margin-top: 40px; font-size: 24px; line-height: 1.6; max-width: 900px; color: var(--on-night-soft); }
-#s1 .intro .ph { border: 1.5px dashed var(--night-3); padding: 2px 12px; display: inline-block; margin-bottom: 6px; border-radius: 6px; }
-#s1 .statuses { position: absolute; left: 80px; bottom: 128px; display: flex; gap: 34px; font-size: 20px; align-items: center; }
-#s1 .statuses .lbl { color: var(--on-night-soft); margin-right: 6px; }
-#s1 .live { position: absolute; left: 80px; bottom: 58px; font-size: 22px; color: var(--on-night-soft); }
-#s1 .live a, #s6 .url a { color: var(--on-night); font-weight: 600; text-decoration-color: var(--ai-bright); text-underline-offset: 6px; }
+#s1 .strip { display: none; }
+#s1 .title { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+#s1 .name { font-size: 128px; font-weight: 600; letter-spacing: -0.035em; line-height: 1; color: var(--on-night); text-decoration: none; }
+#s1 .what { font-size: 44px; font-weight: 500; margin-top: 26px; line-height: 1.15; letter-spacing: -0.015em; color: var(--on-night); }
+#s1 .rule { width: 96px; height: 4px; border-radius: 2px; background: var(--ai-bright); margin: 40px 0 36px; }
+#s1 .tagline { margin: 0; font-size: 26px; line-height: 1.45; color: var(--on-night-soft); }
+#s1 .author { margin-top: 72px; font-size: 26px; font-weight: 500; color: var(--on-night); }
+#s1 .intro:empty { display: none; }
+#s6 .url a { color: var(--on-night); font-weight: 600; text-decoration-color: var(--ai-bright); text-underline-offset: 6px; }
 
 /* 2 · Problem */
-#s2 .scene { position: absolute; left: 80px; top: 226px; width: 1440px; height: 520px; }
-#s2 .scene > svg { position: absolute; inset: 0; overflow: visible; }
-#s2 .req { position: absolute; left: 0; top: 70px; width: 330px; background: var(--card); border-radius: 14px; padding: 22px 24px; box-shadow: 0 1px 0 var(--rule), 0 10px 28px rgba(19, 35, 61, 0.07); }
-#s2 .req .k { font-size: 16px; color: var(--ink-soft); }
-#s2 .req .ref { font-family: var(--mono); font-size: 17px; margin: 10px 0 8px; color: var(--ink); }
-#s2 .req p { margin: 0; font-size: 22px; line-height: 1.4; }
-#s2 .req .parts { margin-top: 16px; display: flex; gap: 8px; flex-wrap: wrap; }
-#s2 .req .parts span { font-size: 16px; padding: 4px 10px; border-radius: 999px; background: var(--wash); }
-#s2 .manual { position: absolute; top: 0; width: 150px; height: 520px; }
-#s2 .manual .spine { position: absolute; inset: 34px 0 0; background: var(--card); border-radius: 10px; box-shadow: 0 1px 0 var(--rule), 0 6px 18px rgba(19, 35, 61, 0.06); padding: 14px 12px; }
-#s2 .manual .mname { font-size: 19px; font-weight: 600; text-align: center; }
-#s2 .manual i { display: block; height: 7px; border-radius: 4px; background: var(--wash); margin: 0 0 9px; }
-#s2 .manual i.h { background: #cdd5df; margin-top: 14px; }
-#s2 .manual i.ev { background: var(--ai); height: 9px; }
-#s2 .manual i.he-line { background: var(--data); opacity: 0.55; }
-#s2 .arc { position: absolute; inset: 0; pointer-events: none; z-index: 2; overflow: visible; }
-#s2 .call { z-index: 3; position: absolute; font-size: 16px; line-height: 1.35; background: var(--card); border-radius: 10px; padding: 9px 12px; box-shadow: 0 8px 22px rgba(19, 35, 61, 0.12); }
-#s2 .call b { font-family: var(--mono); font-size: 14.5px; font-weight: 600; display: block; margin-bottom: 2px; }
-#s2 .call.ev { border-left: 4px solid var(--ai); }
-#s2 .call.gap { border-left: 4px solid var(--slate); color: var(--ink-soft); }
-#s2 .call.lang { border-left: 4px solid var(--data); }
-#s2 .out { position: absolute; right: 0; top: 30px; width: 380px; background: var(--card); border-radius: 14px; padding: 20px 22px; box-shadow: 0 1px 0 var(--rule), 0 10px 28px rgba(19, 35, 61, 0.07); }
-#s2 .out .st { font-size: 26px; font-weight: 600; display: flex; align-items: center; margin-bottom: 12px; }
-#s2 .out .ob { font-size: 17px; line-height: 1.4; padding: 10px 0; border-top: 1px solid var(--rule); }
-#s2 .out .ob .lbl { font-weight: 600; }
-#s2 .out .ob .q { color: var(--ink-soft); margin-top: 3px; }
-#s2 .out .who-decides { margin-top: 12px; font-size: 16px; color: var(--human); font-weight: 500; }
-#s2 .scale { position: absolute; left: 80px; right: 80px; bottom: 40px; display: flex; gap: 70px; align-items: baseline; }
-#s2 .scale .n { font-size: 46px; font-weight: 600; letter-spacing: -0.02em; margin-right: 10px; }
-#s2 .scale div { font-size: 19px; color: var(--ink-soft); }
-#s2 .scale .cap { margin-left: auto; font-size: 16px; max-width: 300px; line-height: 1.4; }
+#s2 { padding-top: 64px; }
+#s2 .strip { display: none; }
+#s2 .scene { position: absolute; left: 80px; top: 238px; width: 1440px; height: 470px; }
+#s2 .scene > svg.links { position: absolute; inset: 0; overflow: visible; }
+#s2 .field { position: absolute; left: 356px; top: 0; width: 728px; height: 364px; }
+#s2 .field svg { display: block; overflow: visible; }
+#s2 .glyph { position: absolute; top: 62px; width: 270px; background: var(--card); border-radius: 14px; padding: 18px 20px 12px; box-shadow: 0 1px 0 var(--rule), 0 10px 28px rgba(19, 35, 61, 0.07); }
+#s2 .glyph .k { font-size: 15px; color: var(--ink-soft); margin-bottom: 10px; }
+#s2 .glyph .row { display: flex; align-items: center; gap: 10px; height: 30px; border-top: 1px solid var(--wash); }
+#s2 .glyph .row i { display: block; height: 7px; border-radius: 4px; background: var(--wash); }
+#s2 .glyph .row .chip { width: 34px; height: 12px; border-radius: 6px; background: var(--rule); flex: none; }
+#s2 .glyph .row .ok, #s2 .glyph .row .no { width: 16px; height: 16px; flex: none; }
+#s2 .glyph .row .gaptag { font-size: 13px; color: var(--slate); border: 1.5px dashed #a9b3c1; border-radius: 6px; padding: 0 6px; line-height: 18px; }
+#s2 .tag { position: absolute; z-index: 2; font-size: 16px; line-height: 1; color: var(--ink); background: var(--card); border-radius: 8px; padding: 7px 10px; box-shadow: 0 4px 14px rgba(19, 35, 61, 0.12); white-space: nowrap; }
+#s2 .tag.h { color: var(--human); }
+#s2 .tag.d { color: var(--data); }
+#s2 .role { position: absolute; top: 392px; }
+#s2 .role b { display: block; font-size: 24px; font-weight: 600; margin-bottom: 6px; }
+#s2 .role span { display: block; font-size: 19px; line-height: 1.4; color: var(--ink-soft); }
+#s2 .close { position: absolute; left: 80px; right: 80px; bottom: 54px; padding-top: 26px; border-top: 1px solid var(--rule); font-size: 34px; font-weight: 600; letter-spacing: -0.01em; }
 
 /* 3 · Architecture */
 .map { position: absolute; left: 80px; top: 232px; width: 1440px; height: 520px; }
@@ -137,7 +124,21 @@ h1 { font-size: 48px; line-height: 1.12; font-weight: 600; letter-spacing: -0.01
 .node.x:hover { box-shadow: 0 0 0 2px var(--ai); }
 .edge-l { position: absolute; font-size: 15px; color: var(--ink-soft); white-space: nowrap; }
 .edge-l.ai { color: var(--ai); font-weight: 500; }
-#s3 .who { position: absolute; left: 80px; top: 246px; }
+#s3 { padding-top: 64px; }
+#s3 .strip { display: none; }
+#s3 .who { position: absolute; right: 80px; top: 124px; gap: 20px; }
+#s3 .who .req { color: var(--ink-soft); }
+#s3 .map { top: 262px; height: 530px; }
+#s3 .zone { position: absolute; }
+#s3 .zone > .zl { position: absolute; left: 16px; top: 10px; font-size: 15px; font-weight: 600; color: var(--infra); }
+#s3 .zone.aws { border: 1.5px solid #c3ccd8; border-radius: 18px; }
+#s3 .zone.ec2 { background: #e9edf2; border: 1px solid #d5dce5; border-radius: 14px; }
+#s3 .node { height: 80px; padding: 13px 10px; text-align: center; z-index: 1; }
+#s3 .node.ui { background: var(--card); }
+#s3 .node.ext { background: var(--paper); }
+#s3 .edge-l { z-index: 2; font-size: 15px; background: var(--paper); padding: 0 5px; border-radius: 4px; line-height: 20px; }
+#s3 .edge-l.on-ec2 { background: #e9edf2; }
+#s3 .edge-l.ai { font-weight: 500; }
 .lifecycle { position: absolute; left: 80px; bottom: 40px; font-size: 18px; color: var(--ink-soft); display: flex; align-items: center; gap: 10px; }
 .lifecycle span.st { background: var(--card); border-radius: 999px; padding: 4px 14px; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--rule); font-family: var(--mono); font-size: 16px; }
 
@@ -357,57 +358,29 @@ table.dt { border-collapse: collapse; width: 100%; font-size: 18px; }
 
 <!-- 1 · Title -->
 <section class="slide dark" id="s1" data-topic="Introduction">
-  <svg class="glide" viewBox="0 0 1600 900" aria-hidden="true">
-    <line x1="820" y1="664" x2="1600" y2="664" stroke="#22395f" stroke-width="2" stroke-dasharray="12 9"/>
-    <path d="M1600,80 L1180,400" stroke="#f0679f" stroke-width="4" fill="none" opacity="0.9"/>
-    <path d="M1180,400 L1020,520" stroke="#79b0ea" stroke-width="4" fill="none"/>
-    <path d="M1020,520 L870,640" stroke="#5fcbbf" stroke-width="4" fill="none"/>
-    <circle cx="1180" cy="400" r="9" fill="#0d1a30" stroke="#f0679f" stroke-width="3"/>
-    <circle cx="1020" cy="520" r="9" fill="#0d1a30" stroke="#79b0ea" stroke-width="3"/>
-    <circle cx="870" cy="640" r="9" fill="#5fcbbf"/>
-    <text x="1204" y="426" fill="#f0679f" font-size="20" font-family="IBM Plex Sans">The AI proposes</text>
-    <text x="1044" y="546" fill="#79b0ea" font-size="20" font-family="IBM Plex Sans">Code checks</text>
-    <text x="894" y="694" fill="#5fcbbf" font-size="20" font-family="IBM Plex Sans">A person decides</text>
-  </svg>
   <div class="title">
-    <div class="name">AeroProof</div>
-    <div class="what">Aviation Compliance</div>
-    <p class="tagline">Checks operator manuals against a library of regulatory requirements and drafts evidence-linked findings for a human reviewer.</p>
+    <a class="name" href="https://reguair.com" target="_blank" rel="noopener" title="Open the live system (reguair.com)">ReguAir</a>
+    <div class="what">Agentic RAG for Aviation Compliance</div>
+    <div class="rule" aria-hidden="true"></div>
+    <p class="tagline">Automated compliance assessments with traceable evidence from aviation manuals.</p>
     <div class="intro" id="intro"></div>
+    <div class="author">Noam Kires</div>
   </div>
-  <div class="statuses">
-    <span class="lbl">Each requirement ends in one of four statuses</span>
-    <span><i class="lamp l-green"></i>Covered</span>
-    <span><i class="lamp l-amber"></i>Partial</span>
-    <span><i class="lamp l-red"></i>Possibly non-compliant</span>
-    <span><i class="lamp l-slate"></i>No evidence found</span>
-  </div>
-  <div class="live">Live system: <a href="http://localhost:3080" target="_blank" rel="noopener">http://localhost:3080</a></div>
 </section>
 
 <!-- 2 · Problem -->
 <section class="slide" id="s2" data-topic="The challenge">
   <h1>The Compliance Challenge</h1>
-  <p class="sub">The evidence for one requirement is spread across manuals, cross-references and two languages.</p>
+  <p class="sub">Air operators must show that their documents meet every regulatory requirement.</p>
   <div class="scene" id="scene"></div>
-  <div class="scale">
-    <div><span class="n">45</span>requirements in the library</div>
-    <div><span class="n">4</span>manuals: OM-A, OM-C, OM-D, SMS</div>
-    <div><span class="n">745</span>indexed chunks</div>
-    <div class="cap">The real corpus. The example above is synthetic case C10, so it can be shown.</div>
-  </div>
+  <p class="close">Automate the investigation. Keep the professional judgment.</p>
 </section>
 
 <!-- 3 · Architecture -->
 <section class="slide" id="s3" data-topic="Architecture">
   <h1>System Architecture &amp; Data Flow</h1>
-  <p class="sub">The API owns the data and the rules; slow AI work runs from a queue and never blocks the user.</p>
-  <div class="who"><span><i class="w-ai"></i>AI</span><span><i class="w-code"></i>Backend and its rules</span><span><i class="w-data"></i>Data</span><span><i class="w-infra"></i>Infrastructure</span><span><i class="w-ext"></i>External service</span></div>
+  <div class="who"><span><i class="w-ai"></i>AI</span><span><i class="w-code"></i>Backend</span><span><i class="w-data"></i>Data</span><span><i class="w-infra"></i>Infrastructure</span><span><i class="w-ext"></i>External service</span><span class="req">→ request direction</span></div>
   <div class="map" id="map"></div>
-  <div class="lifecycle">A run moves through
-    <span class="st">planning</span>→<span class="st">plan_ready</span>→<span class="st">running</span>→<span class="st">completed</span>
-    with one queue job per requirement
-  </div>
 </section>
 
 <!-- 4 · Ingestion -->
@@ -453,9 +426,9 @@ table.dt { border-collapse: collapse; width: 100%; font-size: 18px; }
 <section class="slide dark" id="s6" data-topic="Live demo">
   <h1>Live Demo: From Request to Findings</h1>
   <p class="sub">One run on the deployed system: request, plan, assessment, review and export.</p>
-  <div class="url"><a href="http://localhost:3080" target="_blank" rel="noopener">http://localhost:3080</a><small>The deployed app on AWS, reached through an SSM tunnel on this laptop</small></div>
+  <div class="url"><a href="https://reguair.com" target="_blank" rel="noopener">https://reguair.com</a><small>The deployed app on AWS, through CloudFront</small></div>
   <ol class="look">
-    <li>The run started during the architecture slide <small>IFR-303 and IFR-314, real manuals</small></li>
+    <li>The run started right after slide 2 <small>IFR-303 and IFR-314, real manuals</small></li>
     <li>One finding: obligations, quotes, the cited section</li>
     <li>Review: accept, change or reject, and the log</li>
     <li>The XLSX export</li>
@@ -607,7 +580,7 @@ fit();
 slides.forEach((s, i) => {
   const strip = document.createElement("header");
   strip.className = "strip";
-  strip.innerHTML = `<span class="brand">AeroProof</span><span class="topic">${s.dataset.topic}</span><span>Staff review, 15 December 2026</span><span class="num">${i + 1} / ${slides.length}</span>`;
+  strip.innerHTML = `<span class="brand">ReguAir</span><span class="topic">${s.dataset.topic}</span><span>Staff review, 15 December 2026</span><span class="num">${i + 1} / ${slides.length}</span>`;
   s.prepend(strip);
 });
 
@@ -619,7 +592,7 @@ document.getElementById("intro").innerHTML = CONTENT.intro
    Diagram helper: boxes at fixed positions, elbow arrows between their sides.
    nodes: [id, x, y, w, h, cls, html]   edges: [from, side, to, side, colour, {f, t, dash}]
    ------------------------------------------------------------------------------------------ */
-const COL = { ink: "#13233d", ai: "#a1185a", code: "#1f5c99", human: "#0c746e", data: "#4e3f92", infra: "#56677d", bad: "#c1302a", soft: "#8a97a8" };
+const COL = { ink: "#13233d", ai: "#a1185a", code: "#1f5c99", human: "#0c746e", data: "#7a3fc0", infra: "#56677d", bad: "#c1302a", soft: "#8a97a8" };
 function anchor(n, side, f = 0.5) {
   const [, x, y, w, h] = n;
   return side === "r" ? [x + w, y + h * f] : side === "l" ? [x, y + h * f] : side === "t" ? [x + w * f, y] : [x + w * f, y + h];
@@ -646,80 +619,111 @@ function dg(w, h, nodes, edges = [], labels = []) {
 }
 
 /* ------------------------------------------------------------------------------------------
-   Slide 2: one requirement, evidence spread across manuals (synthetic case C10)
+   Slide 2: the compliance challenge (who is involved, why the investigation is hard)
    ------------------------------------------------------------------------------------------ */
 (function buildScene() {
-  const lines = (spec) => spec.map((c) => `<i class="${c[0] === "h" ? "h" : c[0] === "e" ? "ev" : c[0] === "w" ? "he-line" : ""}" style="width:${c.slice(1)}%"></i>`).join("");
-  const A = ["h55", "-90", "-75", "-85", "h60", "-80", "-92", "-70", "h50", "-88", "-76", "-90", "-65", "h62", "-84", "-72", "e94", "-80", "h48", "-86", "-70", "-60"];
-  const C = ["h60", "-82", "-90", "-70", "h55", "-88", "-76", "w80", "-84", "h52", "-90", "-68", "-86", "-74", "h58", "-80", "-92", "-66", "-78", "-88", "-70", "-60"];
-  const D = ["h52", "-88", "-72", "-90", "h60", "-80", "-86", "-74", "-90", "h55", "-84", "-70", "-88", "h50", "e90", "-82", "-76", "-64", "h56", "-80", "-90", "-70"];
-  const S = ["h58", "-84", "-90", "-72", "-86", "h50", "-80", "-92", "-70", "-84", "h62", "-88", "-76", "-90", "-66", "h54", "-82", "-74", "-90", "-68", "-80", "-60"];
-  const man = (name, x, spec) => `<div class="manual" style="left:${x}px"><div class="mname">${name}</div><div class="spine">${lines(spec)}</div></div>`;
+  /* A field of document tiles (fading at the edges: "and more"), a few evidence tiles (indigo = data),
+     cross-references between them, and the reviewer's long manual search path (teal = reviewer). */
+  const COLS = 24, ROWS = 10, W = 22, H = 28, GX = 30, GY = 36, O = 4;
+  const cx = (c) => O + c * GX + W / 2, cy = (r) => O + r * GY + H / 2;
+  const ev = [[5, 2], [11, 6], [17, 1], [20, 7], [8, 8]];
+  const isEv = (c, r) => ev.some(([a, b]) => a === c && b === r);
+  let tiles = "";
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    if (isEv(c, r)) continue;
+    const x = O + c * GX, y = O + r * GY;
+    tiles += `<rect x="${x}" y="${y}" width="${W}" height="${H}" rx="3" fill="#dfe5ed"/><path d="M${x + 5},${y + 9}h12M${x + 5},${y + 15}h9" stroke="#f4f6f9" stroke-width="2.4" stroke-linecap="round"/>`;
+  }
+  const evTiles = ev.map(([c, r]) => {
+    const x = O + c * GX, y = O + r * GY;
+    return `<rect x="${x}" y="${y}" width="${W}" height="${H}" rx="3" fill="#7a3fc0"/><path d="M${x + 5},${y + 9}h12M${x + 5},${y + 15}h9" stroke="#f1e9fc" stroke-width="2.4" stroke-linecap="round"/>`;
+  }).join("");
+  const arc = ([c1, r1], [c2, r2], bend) => {
+    const x1 = cx(c1), y1 = cy(r1), x2 = cx(c2), y2 = cy(r2);
+    return `<path d="M${x1},${y1} Q${(x1 + x2) / 2 + bend[0]},${(y1 + y2) / 2 + bend[1]} ${x2},${y2}" stroke="#7a3fc0" stroke-width="2.2" fill="none" stroke-dasharray="6 6"/>`;
+  };
+  const visits = [[23, 4], [20, 7], [15, 8], [17, 1], [13, 3], [11, 6], [8, 8], [3, 6], [5, 2], [9, 3]];
+  const pts = visits.map(([c, r]) => `${cx(c)},${cy(r)}`).join(" ");
+  const dots = visits.filter(([c, r]) => !isEv(c, r)).map(([c, r]) => `<circle cx="${cx(c)}" cy="${cy(r)}" r="5" fill="#f4f6f9" stroke="#0c746e" stroke-width="2.2"/>`).join("");
+  const field = `<svg viewBox="0 0 728 364" width="728" height="364" aria-hidden="true">
+      <defs><radialGradient id="s2rg" cx="0.5" cy="0.5" r="0.62"><stop offset="0.55" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0.12"/></radialGradient>
+        <mask id="s2fade"><rect width="728" height="364" fill="url(#s2rg)"/></mask></defs>
+      <g mask="url(#s2fade)">${tiles}</g>
+      ${arc([5, 2], [11, 6], [-40, 30])}${arc([17, 1], [20, 7], [95, -20])}
+      <polyline points="${pts}" fill="none" stroke="#0c746e" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="0.1 7"/>
+      ${evTiles}${dots}
+    </svg>`;
+  const ok = `<svg class="ok" viewBox="0 0 16 16"><path d="M3,8.5 L6.5,12 L13,4.5" stroke="#0c746e" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const rowReq = (w) => `<div class="row"><span class="chip"></span><i style="width:${w}%"></i></div>`;
+  const rowOk = (w) => `<div class="row">${ok}<i style="width:${w}%"></i></div>`;
+  const rowGap = `<div class="row"><span class="gaptag">gap</span><i style="width:44%"></i></div>`;
+  const tag = (cls, x, y, t) => `<span class="tag ${cls}" style="left:${356 + x}px;top:${y}px">${t}</span>`;
   document.getElementById("scene").innerHTML = `
-    <svg viewBox="0 0 1440 520" aria-hidden="true">
-      <defs><marker id="s2a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a97a8"/></marker>
-        <marker id="s2m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#a1185a"/></marker></defs>
-      <path d="M334,230 H372" stroke="#8a97a8" stroke-width="2.5" marker-end="url(#s2a)"/>
-      <path d="M1032,260 H1056" stroke="#8a97a8" stroke-width="2.5" marker-end="url(#s2a)"/>
+    <svg class="links" viewBox="0 0 1440 470" aria-hidden="true">
+      <defs><marker id="s2a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a97a8"/></marker></defs>
+      <path d="M284,182 H340" stroke="#8a97a8" stroke-width="2.5" marker-end="url(#s2a)"/>
+      <path d="M1098,182 H1156" stroke="#8a97a8" stroke-width="2.5" marker-end="url(#s2a)"/>
     </svg>
-    <svg class="arc" viewBox="0 0 1440 520" aria-hidden="true"><path d="M760,336 C760,430 700,440 712,384" stroke="#a1185a" stroke-width="2.5" fill="none" stroke-dasharray="7 6" marker-end="url(#s2m)"/></svg>
-    <div class="req"><div class="k">Requirement from the library</div><div class="ref">EVAL-TRN-06</div>
-      <p>Training and checking records of each crew member shall be retained for at least 3 years after they leave the operator.</p>
-      <div class="parts"><span>training records</span><span>checking records</span></div></div>
-    ${man("OM-A", 380, A)}${man("OM-C", 545, C)}${man("OM-D", 710, D)}${man("SMS", 875, S)}
-    <div class="call ev" style="left:410px;top:318px;width:300px"><b>OM-A 4.1.d</b>Training records … retained for 3 years after the crew member leaves</div>
-    <div class="call ev" style="left:700px;top:252px;width:270px"><b>OM-D 3.1.a</b>“… as stated in Part A 4.1.d”: a cross-reference</div>
-    <div class="call lang" style="left:590px;top:120px;width:250px"><b>Two languages</b><span class="he">הדרכת ניהול משאבי צוות (CRM)…</span></div>
-    <div class="call gap" style="left:820px;top:440px;width:230px"><b>Checking records</b>no rule anywhere: a gap to report</div>
-    <span style="position:absolute;left:620px;top:428px;font-size:15px;color:var(--ai);z-index:3;background:var(--paper);padding:0 4px;border-radius:4px">follow the reference</span>
-    <div class="out">
-      <div class="k" style="font-size:16px;color:var(--ink-soft);margin-bottom:8px">What AeroProof drafts</div>
-      <div class="st"><i class="lamp l-amber"></i>Partial</div>
-      <div class="ob"><span class="lbl">Training records: covered</span><div class="q">“Training records of each crew member are retained for 3 years …” <span class="mono">OM-A 4.1.d</span></div></div>
-      <div class="ob"><span class="lbl">Checking records: no evidence</span><div class="q">after four searches</div></div>
-      <div class="ob"><span class="lbl">Suggested fix</span><div class="q">Add checking records to OM-A 4.1.d</div></div>
-      <div class="who-decides">A reviewer accepts, changes or rejects it.</div>
-    </div>`;
+    <div class="glyph" style="left:0">
+      <div class="k">Requirements</div>${rowReq(78)}${rowReq(64)}${rowReq(82)}${rowReq(56)}${rowReq(70)}
+    </div>
+    <div class="field">${field}</div>
+    <div class="glyph" style="left:1170px">
+      <div class="k">Evidence and gaps</div>${rowOk(70)}${rowOk(58)}${rowGap}${rowOk(76)}${rowOk(62)}
+    </div>
+    ${tag("", 14, 10, "Thousands of documents")}
+    ${tag("d", 560, 8, "Scattered evidence")}
+    ${tag("d", 30, 170, "Cross-references")}
+    ${tag("h", 420, 318, "Searched by hand, one requirement at a time")}
+    <div class="role" style="left:0;width:270px"><b>Regulator</b><span>Defines the requirements</span></div>
+    <div class="role" style="left:356px;width:620px"><b>Air operator</b><span>Must demonstrate compliance, and bears the cost</span></div>
+    <div class="role" style="left:1170px;width:270px"><b>Compliance reviewer</b><span>Investigates the manuals, documents evidence and gaps</span></div>`;
 })();
 
-/* Slide 3: service map */
+/* Slide 3: service map. Left to right: browser, CloudFront, the three app services (EC2, Docker Compose);
+   storage below the API, the queue between the API and the worker. Arrows point in the direction of the request. */
 (function buildMap() {
   const N = [
-    ["n-browser", 0, 236, 170, "Reviewer's browser", "on this laptop", "ui"],
-    ["n-frontend", 214, 236, 200, "frontend", "Next.js", "ui"],
-    ["n-api", 460, 236, 240, "compliance-api", "FastAPI, owns the data", "code"],
-    ["n-sqs", 760, 236, 170, "SQS jobs", "+ DLQ and alarm", "infra"],
-    ["n-worker", 990, 236, 220, "ai-worker", "LangGraph agent", "ai"],
-    ["n-db", 460, 420, 240, "PostgreSQL", "+ pgvector", "data"],
-    ["n-s3", 760, 420, 170, "S3", "manuals", "infra"],
-    ["n-emb", 460, 40, 240, "OpenAI", "embeddings", "ext"],
-    ["n-claude", 1262, 150, 178, "Claude API", "claude-opus-5-5", "ext"],
-    ["n-langfuse", 1262, 330, 178, "Langfuse", "traces", "ext"],
+    ["n-browser", 0, 190, 140, "Browser", "reviewer", "ui"],
+    ["n-cdn", 205, 190, 140, "CloudFront", "reguair.com", "infra"],
+    ["n-frontend", 425, 190, 145, "frontend", "Next.js", "ui"],
+    ["n-api", 640, 190, 220, "compliance-api", "FastAPI", "code"],
+    ["n-worker", 990, 190, 170, "ai-worker", "LangGraph", "ai"],
+    ["n-s3", 440, 400, 130, "S3", "manuals", "data"],
+    ["n-db", 610, 400, 180, "RDS PostgreSQL", "+ pgvector", "data"],
+    ["n-sqs", 860, 400, 160, "SQS", "jobs + DLQ", "infra"],
+    ["n-emb", 1265, 20, 175, "OpenAI", "embeddings", "ext"],
+    ["n-claude", 1265, 190, 175, "Claude API", "LLM", "ext"],
+    ["n-langfuse", 1265, 330, 175, "Langfuse", "traces", "ext"],
   ];
-  let html = `<svg viewBox="0 0 1440 520" aria-hidden="true">
-    <defs>
-      <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#13233d"/></marker>
-      <marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a1185a"/></marker>
-    </defs>
-    <g stroke="#13233d" stroke-width="1.8" fill="none">
-      <path d="M170,276 H212" marker-end="url(#ah)"/>
-      <path d="M414,276 H458" marker-end="url(#ah)"/>
-      <path d="M700,276 H758" marker-end="url(#ah)"/>
-      <path d="M930,276 H988" marker-end="url(#ah)"/>
-      <path d="M580,318 V418" marker-end="url(#ah)"/>
-      <path d="M700,300 Q740,330 790,418" marker-end="url(#ah)"/>
-      <path d="M580,236 V114" marker-end="url(#ah)"/>
+  const arrow = (id, c) => `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${c}"/></marker>`;
+  let html = `
+    <div class="zone aws" style="left:170px;top:0;width:1050px;height:520px"><span class="zl">AWS Cloud</span></div>
+    <div class="zone ec2" style="left:385px;top:90px;width:815px;height:210px"><span class="zl">EC2 · Docker Compose</span></div>
+    <svg viewBox="0 0 1440 530" aria-hidden="true" style="z-index:1">
+    <defs>${arrow("ah", "#4d5b70")}${arrow("am", "#a1185a")}</defs>
+    <g stroke="#4d5b70" stroke-width="1.8" fill="none" stroke-linejoin="round">
+      <path d="M140,230 H203" marker-end="url(#ah)"/>
+      <path d="M345,230 H423" marker-end="url(#ah)"/>
+      <path d="M570,230 H638" marker-end="url(#ah)"/>
+      <path d="M680,270 V340 H505 V398" marker-end="url(#ah)"/>
+      <path d="M755,270 V398" marker-end="url(#ah)"/>
+      <path d="M835,270 V340 H900 V398" marker-end="url(#ah)"/>
+      <path d="M680,190 V60 H1263" marker-end="url(#ah)"/>
     </g>
-    <g stroke="#a1185a" stroke-width="2.2" fill="none">
-      <path d="M1100,236 V196 H620 V234" marker-end="url(#am)"/>
-      <path d="M1210,256 L1260,196" marker-end="url(#am)"/>
-      <path d="M1210,296 L1260,352" marker-end="url(#am)"/>
+    <g stroke="#a1185a" stroke-width="2.2" fill="none" stroke-linejoin="round">
+      <path d="M1075,190 V150 H730 V188" marker-end="url(#am)"/>
+      <path d="M1000,270 V398" marker-end="url(#am)"/>
+      <path d="M1160,230 H1263" marker-end="url(#am)"/>
+      <path d="M1160,255 H1235 V370 H1263" marker-end="url(#am)"/>
     </g>
   </svg>`;
   for (const [id, x, y, w, name, small, cls] of N) html += `<button class="node x ${cls}" data-x="${id}" style="left:${x}px;top:${y}px;width:${w}px">${name}<small>${small}</small></button>`;
-  html += `<span class="edge-l" style="left:700px;top:250px">enqueue</span>
-    <span class="edge-l ai" style="left:700px;top:168px">tools and results over HTTP, service token</span>
-    <span class="edge-l" style="left:214px;top:326px">same origin, httpOnly cookie</span>`;
+  const L = (x, y, t, c = "") => `<span class="edge-l ${c}" style="left:${x}px;top:${y}px">${t}</span>`;
+  html += L(146, 206, "HTTPS") + L(362, 206, "HTTP") + L(580, 206, "HTTP", "on-ec2")
+    + L(560, 316, "S3 API") + L(762, 316, "SQL") + L(840, 316, "enqueue") + L(1008, 316, "poll", "ai")
+    + L(812, 130, "HTTP: tools and results", "ai on-ec2") + L(920, 40, "Embeddings API")
+    + L(1168, 206, "LLM API", "ai") + L(1242, 300, "traces", "ai");
   document.getElementById("map").innerHTML = html;
 })();
 
@@ -883,108 +887,112 @@ const V = {};
 
 /* ---------- Slide 3: architecture ---------- */
 V["n-api"] = {
-  crumb: "System Architecture & Data Flow", title: "compliance-api: the one owner of the data",
+  crumb: "System Architecture & Data Flow", title: "compliance-api: owns the data and the rules",
   html: () => `<div class="v">
-    ${dg(1476, 470, [
-      ["br", 0, 50, 250, 104, "ui", `<b>Reviewer's browser</b><small>through the Next.js proxy</small>`],
-      ["wk", 0, 300, 250, 104, "ai", `<b>ai-worker</b><small>agent tools, job reports, chunks</small>`],
-      ["api", 420, 0, 640, 470, "code", `<b>compliance-api</b><small>FastAPI on EC2</small>
-        <div class="card" style="position:absolute;left:18px;right:18px;top:70px;height:92px;padding:10px 16px;font-size:17px"><b style="font-size:18px">Reviewer routes</b><span class="mono">/runs /findings /review /export …</span><br>require_reviewer: a valid JWT</div>
-        <div class="card" style="position:absolute;left:18px;right:18px;top:176px;height:92px;padding:10px 16px;font-size:17px"><b style="font-size:18px">Internal routes</b><span class="mono">/internal/search /internal/sections … /finding</span><br>require_service: the service token</div>
-        <div style="position:absolute;left:18px;right:18px;top:284px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;font-size:16.5px;line-height:1.35">
-          <div class="card" style="padding:10px 12px;font-size:16.5px"><b style="font-size:17.5px">Business logic</b>requirements, documents, runs, review, XLSX export</div>
-          <div class="card data" style="padding:10px 12px;font-size:16.5px"><b style="font-size:17.5px">Retrieval</b>hybrid search, sections, reference resolution</div>
-          <div class="card night" style="padding:10px 12px;font-size:16.5px;background:var(--code);color:#fff"><b style="font-size:17.5px">Guardrails</b>verify every quote, derive the status</div>
-        </div>`],
-      ["db", 1160, 10, 316, 96, "data", `<b>PostgreSQL + pgvector</b><small>RDS: library, chunks, findings, review log</small>`],
-      ["s3", 1160, 128, 316, 96, "infra", `<b>S3</b><small>the uploaded manuals</small>`],
-      ["sqs", 1160, 246, 316, 96, "infra", `<b>SQS</b><small>ingest, plan and assess jobs</small>`],
-      ["oai", 1160, 364, 316, 96, "ext", `<b>OpenAI embeddings</b><small>chunks and search queries</small>`],
+    ${dg(1476, 330, [
+      ["br", 0, 30, 260, 96, "ui", `<b>Browser</b><small>reviewer JWT</small>`],
+      ["wk", 0, 200, 260, 96, "ai", `<b>ai-worker</b><small>service token</small>`],
+      ["api", 420, 0, 560, 330, "code", `<b>compliance-api</b><small>FastAPI</small>
+        <ul style="margin-top:18px;font-size:19px;line-height:1.7"><li>Reviewer routes: runs, findings, review, export</li><li>Worker routes: search, sections, results</li><li><b style="display:inline;color:var(--code)">Guardrails:</b> verify quotes, derive the status</li></ul>`],
+      ["db", 1140, 0, 336, 70, "data", `<b>RDS PostgreSQL</b>`],
+      ["s3", 1140, 86, 336, 70, "data", `<b>S3</b>`],
+      ["sqs", 1140, 172, 336, 70, "infra", `<b>SQS</b>`],
+      ["oai", 1140, 258, 336, 70, "ext", `<b>OpenAI</b>`],
     ], [
-      ["br", "r", "api", "l", "ink", { t: 0.25 }], ["wk", "r", "api", "l", "ai", { t: 0.47 }],
-      ["api", "r", "db", "l", "data", { f: 0.12 }], ["api", "r", "s3", "l", "infra", { f: 0.37 }],
-      ["api", "r", "sqs", "l", "infra", { f: 0.62 }], ["api", "r", "oai", "l", "ink", { f: 0.87, dash: "6 5" }],
-    ], [[262, 88, "reviewer JWT"], [258, 194, "service token", "ai"]])}
-    <div class="grid3" style="margin-top:26px">
-      <div class="card code"><b>The rules live in one place</b>Quote verification and status derivation run here. The worker proposes a finding; it cannot write a status.</div>
-      <div class="card code"><b>The worker can do little harm</b>It holds no database or S3 credentials: a faulty or misled agent can only call a few narrow endpoints.</div>
-      <div class="card code"><b>Every write is checked the same way</b>One schema, status rules on every update, and repeatable writes: a redelivered job never duplicates chunks or findings.</div>
+      ["br", "r", "api", "l", "ink", { t: 0.24 }], ["wk", "r", "api", "l", "ai", { t: 0.75 }],
+      ["api", "r", "db", "l", "data", { f: 0.1 }], ["api", "r", "s3", "l", "data", { f: 0.37 }],
+      ["api", "r", "sqs", "l", "infra", { f: 0.63 }], ["api", "r", "oai", "l", "ink", { f: 0.9, dash: "6 5" }],
+    ])}
+    <div class="grid2" style="margin-top:34px">
+      <div class="card code"><b>The rules live in one place</b>The worker proposes a finding; only the API writes a status.</div>
+      <div class="card code"><b>The worker holds no keys</b>No database or S3 credentials: only a few narrow routes.</div>
     </div>
-    ${src("compliance-api/app/auth.py: each kind of token is accepted only on its own routes. A reviewer JWT on /internal/* is rejected, and so is the service token on reviewer routes.")}
+    ${src("compliance-api/app/auth.py: each token is accepted only on its own routes.")}
   </div>`,
 };
 
 V["n-sqs"] = {
-  crumb: "System Architecture & Data Flow", title: "SQS: slow work, with retries and a dead-letter queue",
+  crumb: "System Architecture & Data Flow", title: "SQS: slow work off the request path, with retries",
   html: () => `<div class="v">
-    <p class="lede">Three kinds of job: ${chip("ingest_document")} ${chip("plan_run")} ${chip("assess_requirement")}, one per requirement in a run.</p>
-    ${dg(1476, 360, [
-      ["api", 0, 30, 250, 110, "code", `<b>compliance-api</b><small>producer: answers the user at once, then enqueues</small>`],
-      ["q", 330, 30, 330, 110, "infra", `<b>aeroproof-jobs</b><small class="mono">{"job_type": "assess_requirement", …}</small>`],
-      ["wk", 740, 30, 250, 110, "ai", `<b>ai-worker</b><small>consumer: receives one job at a time</small>`],
-      ["ok", 1080, 30, 396, 110, "", `<b>Success: delete the message</b><small>the result went to the API first</small>`],
-      ["r1", 740, 220, 250, 130, "", `<b>Job failed</b><small>retry after 30 s, then 60 s: the message stays hidden, then returns</small>`],
-      ["dlq", 330, 220, 330, 130, "infra", `<b>aeroproof-jobs-dlq</b><small>after the 3rd failed receive; kept 14 days</small>`],
-      ["al", 0, 220, 250, 130, "", `<b>CloudWatch alarm</b><small>aeroproof-dlq-not-empty changes state</small>`],
-      ["nr", 1080, 220, 396, 130, "", `<b>A failure a retry cannot fix</b><small>invalid model output after one repair: reported to the API, then deleted</small>`],
+    ${dg(1476, 330, [
+      ["api", 0, 20, 250, 96, "code", `<b>compliance-api</b><small>enqueues, answers at once</small>`],
+      ["q", 340, 20, 300, 96, "infra", `<b>SQS jobs</b>`],
+      ["wk", 730, 20, 250, 96, "ai", `<b>ai-worker</b><small>one job at a time</small>`],
+      ["ok", 1070, 20, 406, 96, "", `<b>Done</b><small>delete the message</small>`],
+      ["r1", 730, 220, 250, 96, "", `<b>Failed</b><small>retry after 30 s, then 60 s</small>`],
+      ["dlq", 340, 220, 300, 96, "infra", `<b>Dead-letter queue</b><small>after 3 tries</small>`],
+      ["al", 0, 220, 250, 96, "", `<b>CloudWatch alarm</b>`],
+      ["nr", 1070, 220, 406, 96, "", `<b>Retry can't help</b><small>invalid model output: no retry</small>`],
     ], [
       ["api", "r", "q", "l", "ink"], ["q", "r", "wk", "l", "ink"], ["wk", "r", "ok", "l", "ink"],
-      ["wk", "b", "r1", "t", "bad"], ["r1", "l", "dlq", "r", "bad"], ["dlq", "l", "al", "r", "bad"],
-      ["r1", "r", "nr", "l", "bad", { dash: "6 5" }],
+      ["wk", "b", "r1", "t", "infra"], ["r1", "l", "dlq", "r", "infra"], ["dlq", "l", "al", "r", "infra"],
+      ["r1", "r", "nr", "l", "infra", { dash: "6 5" }],
       ["r1", "t", "q", "b", "soft", { dash: "6 5", f: 0.15, t: 0.85 }],
-    ], [[1000, 44, "done"], [876, 168, "error", "bad"], [380, 166, "retry: back to the queue"], [684, 254, "3rd", "bad"]])}
-    <div class="grid2" style="margin-top:20px">
-      <div class="card"><b>Why a queue</b>A run of many requirements takes minutes. The API answers in milliseconds; the browser polls for progress, so no WebSockets.</div>
-      <div class="card"><b>At-least-once delivery</b>SQS may deliver a job twice. Every handler is safe to repeat: chunks are replaced, a finding is replaced until a reviewer acts on it.</div>
+    ], [[372, 152, "retry"]])}
+    <div class="grid2" style="margin-top:30px">
+      <div class="card"><b>Why a queue</b>The API answers in milliseconds; AI work takes minutes.</div>
+      <div class="card"><b>Safe to repeat</b>A job delivered twice does no harm.</div>
     </div>
-    ${src("ai-worker/worker/consumer.py (MAX_RECEIVES = 3, retry delays from decision R15); infra/README.md for the queue, the DLQ and the alarm.")}
+    <p class="note" style="margin-top:16px">Jobs: ${chip("ingest_document")} ${chip("plan_run")} ${chip("assess_requirement")}. A run: ${chip("planning")} → ${chip("plan_ready")} → ${chip("running")} → ${chip("completed")}.</p>
+    ${src("ai-worker/worker/consumer.py (decision R15); infra/README.md")}
   </div>`,
 };
 
 V["n-frontend"] = {
   crumb: "System Architecture & Data Flow", title: "frontend: the browser never holds the token",
   html: () => `<div class="v">
-    ${dg(1476, 330, [
-      ["b", 0, 40, 330, 250, "ui", `<b>Reviewer's browser</b><ul><li>pages and forms</li><li>an httpOnly cookie: JavaScript cannot read it</li><li>calls only <span class="mono">/api/*</span> on its own origin</li></ul>`],
-      ["n", 520, 0, 430, 330, "ui", `<b>Next.js server</b><small>backend-for-frontend</small><ul><li>checks the request's origin</li><li>adds <span class="mono">Authorization: Bearer &lt;JWT&gt;</span> from the cookie</li><li>streams uploads (up to 20 MB) and the XLSX</li><li>never forwards <span class="mono">/internal/*</span>: 404</li><li>answers are never cached</li></ul>`],
-      ["a", 1140, 40, 336, 250, "code", `<b>compliance-api</b><ul><li>verifies the JWT again, on its own</li><li>it does not rely on the proxy for security</li></ul>`],
-    ], [["b", "r", "n", "l", "ink", { t: 0.5 }], ["n", "r", "a", "l", "code", { t: 0.5 }]],
-    [[338, 120, "/api/* + cookie"], [962, 120, "/* + Bearer JWT", "code"]])}
-    <div style="position:absolute;left:470px;top:0;height:330px;border-left:3px dashed var(--human)"></div>
-    <span class="el human" style="left:350px;top:300px">token boundary →</span>
-    <div class="grid2" style="margin-top:34px">
-      <div class="card"><b>Login</b>The browser posts the password to Next.js, which calls the API's <span class="mono">/auth/login</span>. The JWT that comes back is stored in the httpOnly cookie and never reaches page scripts.</div>
-      <div class="card human"><b>For this review</b>The app runs on AWS; this laptop reaches it at <span class="mono">localhost:3080</span> through an SSM tunnel. The password and real manuals never cross the unencrypted CloudFront → EC2 leg (decision R23).</div>
-    </div>
-    ${src("frontend/src/app/api/[...path]/route.ts, frontend/src/app/api/auth/login/route.ts, frontend/src/lib/session.ts")}
+    ${dg(1476, 250, [
+      ["b", 0, 40, 340, 170, "ui", `<b>Browser</b><small>httpOnly cookie: scripts cannot read it</small>`],
+      ["n", 540, 40, 400, 170, "ui", `<b>Next.js (backend-for-frontend)</b><small>adds the JWT; never forwards /internal</small>`],
+      ["a", 1140, 40, 336, 170, "code", `<b>compliance-api</b><small>checks the JWT itself</small>`],
+    ], [["b", "r", "n", "l", "ink"], ["n", "r", "a", "l", "code"]],
+    [[352, 96, "cookie"], [952, 96, "Bearer JWT", "code"]])}
+    <div class="card" style="margin-top:34px;max-width:1000px"><b>Login</b>The JWT goes into the cookie, never to page scripts.</div>
+    ${src("frontend/src/app/api/[...path]/route.ts, frontend/src/lib/session.ts")}
   </div>`,
 };
 V["n-browser"] = V["n-frontend"];
 
-V["n-db"] = {
-  crumb: "System Architecture & Data Flow", title: "PostgreSQL + pgvector: from requirement to evidence",
-  html: () => {
-    const t = (name, cols) => `<b>${name}</b><div class="mono" style="font-size:14.5px;line-height:1.5;color:var(--ink-soft)">${cols}</div>`;
-    return `<div class="v">
-    ${dg(1476, 500, [
-      ["req", 0, 0, 300, 100, "data", t("requirements", "ref, topic, text, language")],
-      ["doc", 0, 290, 300, 120, "data", t("documents", "doc_type, title, s3_key, sha256,<br>status")],
-      ["chk", 420, 270, 420, 160, "data", t("chunks", "document_id, section_path, paths[],<br>context, page, text,<br><b style='color:var(--data)'>embedding</b> vector(1536)  <b style='color:var(--data)'>tsv</b> tsvector")],
-      ["run", 420, 0, 300, 96, "data", t("runs", "request_text, status, created_by")],
-      ["ri", 420, 130, 420, 100, "data", t("run_items", "run_id, requirement_id, included,<br>planner_reason, job_status, attempts")],
-      ["fnd", 960, 0, 516, 160, "data", t("findings", "run_item_id (one each), <b style='color:var(--ai)'>ai_status</b>,<br>obligations (JSON), rationale, suggested_fix,<br>model, prompt_version, trace_id,<br><b style='color:var(--human)'>review_status, final_status, note</b>")],
-      ["ev", 960, 290, 516, 96, "data", t("evidence", "finding_id, obligation_idx, chunk_id, quote<br>only quotes that passed verification")],
-      ["rev", 960, 412, 516, 88, "data", t("review_events", "finding_id, actor, before, after, at")],
+V["n-cdn"] = {
+  crumb: "System Architecture & Data Flow", title: "Two ways in: reguair.com through CloudFront, and the SSM tunnel",
+  html: () => `<div class="v">
+    ${dg(1476, 330, [
+      ["b", 0, 110, 250, 96, "ui", `<b>Browser</b><small>reguair.com</small>`],
+      ["cf", 380, 0, 300, 96, "infra", `<b>CloudFront</b>`],
+      ["fe", 840, 0, 300, 96, "ui", `<b>frontend</b><small>accepts only CloudFront</small>`],
+      ["lap", 380, 220, 300, 96, "ui", `<b>Operator laptop</b><small>checks, no CloudFront</small>`],
+      ["ft", 840, 220, 300, 96, "ui", `<b>frontend-tunnel</b><small>localhost:3080</small>`],
+      ["api", 1270, 110, 206, 96, "code", `<b>compliance-api</b>`],
     ], [
-      ["req", "r", "ri", "l", "data", { f: 0.5, t: 0.5 }], ["run", "b", "ri", "t", "data", { t: 0.36 }],
-      ["ri", "r", "fnd", "l", "data", { t: 0.6 }], ["fnd", "b", "ev", "t", "data", { f: 0.3, t: 0.3 }],
-      ["ev", "l", "chk", "r", "ai", { t: 0.33, w: 3 }], ["doc", "r", "chk", "l", "data", { f: 0.5, t: 0.6 }],
-    ], [[852, 296, "quote's chunk", "ai"]])}
-    <div class="grid2" style="margin-top:22px">
-      <div class="card data"><b>Search lives next to the data</b>An HNSW index for cosine distance on the embeddings and a GIN index on the full-text column: both rankings run in one SQL database.</div>
-      <div class="card"><b>A finding points at the manual</b>Evidence rows link each verified quote to its chunk, so the reviewer opens the exact section. The reviewer's columns sit next to the AI's; the AI's never change.</div>
-    </div>
-    ${src("compliance-api/app/models.py and migrations/; RDS in production.")}
+      ["b", "r", "cf", "l", "ink", { f: 0.3 }], ["cf", "r", "fe", "l", "ink"], ["fe", "r", "api", "l", "code", { t: 0.3 }],
+      ["lap", "r", "ft", "l", "soft", { dash: "6 5" }], ["ft", "r", "api", "l", "code", { t: 0.7 }],
+    ], [[262, 70, "HTTPS"], [712, 18, "plain HTTP"], [712, 238, "SSM, encrypted"]])}
+    <div class="card" style="margin-top:34px;max-width:1100px"><b>Demo route (decision R24)</b>The demo runs on reguair.com, real manuals included. CloudFront → EC2 is still plain HTTP inside AWS: an accepted limitation (R23).</div>
+    ${src("docker-compose.yml, infra/README.md, docs/decisions.md R23–R24")}
+  </div>`,
+};
+
+V["n-db"] = {
+  crumb: "System Architecture & Data Flow", title: "RDS PostgreSQL: from requirement to evidence",
+  html: () => {
+    const t = (name, note) => `<b>${name}</b><small>${note}</small>`;
+    return `<div class="v">
+    ${dg(1476, 400, [
+      ["req", 0, 0, 300, 90, "data", t("requirements", "the library")],
+      ["run", 420, 0, 300, 90, "data", t("runs", "one per request")],
+      ["ri", 420, 150, 300, 90, "data", t("run_items", "one per requirement")],
+      ["fnd", 900, 0, 576, 90, "data", t("findings", "AI status, and the reviewer's beside it")],
+      ["ev", 900, 150, 576, 90, "data", t("evidence", "verified quotes only")],
+      ["rev", 900, 300, 576, 90, "data", t("review_events", "the review log")],
+      ["doc", 0, 300, 300, 90, "data", t("documents", "uploaded manuals")],
+      ["chk", 420, 300, 300, 90, "data", t("chunks", "text, embedding, full text")],
+    ], [
+      ["req", "r", "ri", "l", "data", { f: 0.5, t: 0.5 }], ["run", "b", "ri", "t", "data"],
+      ["ri", "r", "fnd", "l", "data", { t: 0.5 }], ["fnd", "b", "ev", "t", "data", { f: 0.3, t: 0.3 }],
+      ["ev", "l", "chk", "r", "ai", { w: 3 }], ["doc", "r", "chk", "l", "data"],
+    ], [[738, 214, "quote's chunk", "ai"]])}
+    <div class="card data" style="margin-top:30px;max-width:1100px"><b>Search lives next to the data</b>Vector and full-text indexes in the same database.</div>
+    ${src("compliance-api/app/models.py")}
   </div>`;
   },
 };
@@ -992,32 +1000,27 @@ V["n-db"] = {
 V["n-worker"] = {
   crumb: "System Architecture & Data Flow", title: "ai-worker: three kinds of job, no data credentials",
   html: () => {
-    const col = (title, sub, steps) => `<div><h3>${title}</h3><p class="note" style="margin:-6px 0 12px;font-size:16px">${sub}</p>${steps.map(([c, t, s]) => `<div class="card ${c}" style="margin-bottom:10px;padding:12px 16px"><b style="font-size:19px">${t}</b><small>${s}</small></div>`).join("")}</div>`;
+    const col = (title, sub, steps) => `<div><h3>${title}</h3><p class="note" style="margin:-6px 0 12px;font-size:16px">${sub}</p>${steps.map(([c, t]) => `<div class="card ${c}" style="margin-bottom:10px;padding:12px 16px"><b style="font-size:19px;margin:0">${t}</b></div>`).join("")}</div>`;
     return `<div class="v"><div class="grid3">
-      ${col("Ingest a manual", "no model call: Python", [["code", "Download", "through a presigned URL from the API"], ["code", "Parse", "DOCX with Word numbering rebuilt, or PDF with pages"], ["code", "Chunk", "one chunk per level-2 item, sub-items included"], ["code", "Send the chunks", "the API embeds and stores them, then the manual is ready"]])}
-      ${col("Plan a run", "one structured LLM call", [["", "Request + library", "“Check how we assess aerodrome suitability …”"], ["ai", "Planner prompt", "sorts the 45 requirements by relevance"], ["", "Checklist", "directly relevant ticked, related ones suggested"], ["human", "Reviewer approves", "only then do the assessments start"]])}
-      ${col("Assess a requirement", "LangGraph agent", [["ai", "Decompose", "into obligations"], ["ai", "Investigate", "agent turns with three tools, at most 10 calls"], ["ai", "Finalize", "labels, exact quotes, rationale, fix"], ["code", "Post the finding", "the API verifies the quotes and derives the status"]])}
+      ${col("Ingest a manual", "Python, no LLM", [["code", "Download"], ["code", "Parse"], ["code", "Chunk"], ["code", "Send to the API"]])}
+      ${col("Plan a run", "one LLM call", [["", "Request"], ["ai", "Planner prompt"], ["", "Checklist"], ["human", "Reviewer approves"]])}
+      ${col("Assess a requirement", "LangGraph agent", [["ai", "Decompose"], ["ai", "Investigate (≤ 10 tool calls)"], ["ai", "Finalize"], ["code", "API verifies and derives"]])}
     </div>
-    <div class="card" style="margin-top:14px;display:flex;gap:40px;align-items:center"><b style="margin:0;white-space:nowrap">Stateless</b><span>Reads jobs from SQS. Every read and write goes to compliance-api over HTTP with the service token. No database or S3 credentials.</span></div>
-    ${src("ai-worker/worker/jobs.py, ingest/, planning.py, agent/graph.py")}</div>`;
+    ${src("ai-worker/worker/jobs.py, planning.py, agent/graph.py")}</div>`;
   },
 };
 
 V["n-langfuse"] = {
   crumb: "System Architecture & Data Flow", title: "Langfuse: from traces to measured changes",
   html: () => `<div class="v">
-    ${dg(1476, 300, [
-      ["t", 0, 0, 330, 220, "", `<b>1. Trace</b>Every model and tool call of a requirement, with its run, requirement and prompt version.<small style="margin-top:8px">C10: 7 model calls, 7 tool calls, 19.0 s</small>`],
-      ["e", 382, 0, 330, 220, "", `<b>2. Evaluate</b>15 synthetic cases with known answers, scored by code. Runs go to a separate <span class="mono">evaluation</span> environment.<small style="margin-top:8px">sessions evaluation-run-1 to 5</small>`],
-      ["d", 764, 0, 330, 220, "ai", `<b>3. Diagnose</b>C02 and C10 under V1: the evidence was found, then lost when one merged obligation was labelled not_found.<small style="margin-top:8px">Each turn resent the whole history.</small>`],
-      ["i", 1146, 0, 330, 220, "code", `<b>4. Change and re-measure</b>Prompt V2: 13/15 → 15/15.<br>Prompt caching: $0.135 → $0.097 per requirement, quality unchanged.`],
+    ${dg(1476, 260, [
+      ["t", 0, 0, 330, 150, "", `<b>1. Trace</b><small>every model and tool call</small>`],
+      ["e", 382, 0, 330, 150, "", `<b>2. Evaluate</b><small>15 synthetic cases, known answers</small>`],
+      ["d", 764, 0, 330, 150, "", `<b>3. Diagnose</b><small>read the traces</small>`],
+      ["i", 1146, 0, 330, 150, "", `<b>4. Change, re-measure</b><small>prompt V2: 13/15 → 15/15<br>caching: $0.135 → $0.097 per req.</small>`],
     ], [["t", "r", "e", "l"], ["e", "r", "d", "l"], ["d", "r", "i", "l"], ["i", "b", "t", "b", "soft", { dash: "6 5" }]],
-    [[620, 262, "the same set measures the next change"]])}
-    <div class="grid2" style="margin-top:30px">
-      <div class="card"><b>Slide 7</b>The prompt failure was found by reading traces, not guessed: the agent's search results held the evidence that the finding lacked.</div>
-      <div class="card"><b>Slide 8</b>Per-turn token counts showed the same prefix sent again and again: the reason prompt caching was worth trying.</div>
-    </div>
-    ${src("ai-worker/worker/agent/tracing.py; evals/run_eval.py (environment evaluation). Production traces use their own environment.")}
+    [[640, 216, "repeat"]])}
+    ${src("ai-worker/worker/agent/tracing.py, evals/run_eval.py")}
   </div>`,
 };
 
@@ -1025,13 +1028,13 @@ V["n-s3"] = {
   crumb: "System Architecture & Data Flow", title: "S3: the original manuals",
   html: () => `<div class="v">
     ${dg(1476, 300, [
-      ["b", 0, 90, 260, 110, "ui", `<b>Browser</b><small>uploads a DOCX or PDF</small>`],
-      ["a", 380, 90, 300, 110, "code", `<b>compliance-api</b><small>stores it, queues ingest_document</small>`],
-      ["s", 800, 0, 260, 110, "infra", `<b>S3</b><small>the original file</small>`],
-      ["w", 800, 190, 260, 110, "ai", `<b>ai-worker</b><small>no S3 credentials</small>`],
-    ], [["b", "r", "a", "l"], ["a", "r", "s", "l", "infra", { f: 0.3 }], ["w", "l", "a", "r", "ai", { t: 0.75 }], ["w", "t", "s", "b", "infra", { dash: "6 5" }]],
-    [[420, 228, "1. asks the API for a download URL", "ai"], [946, 140, "2. downloads the file with that short-lived URL"]])}
-    <div class="card" style="margin-top:40px;max-width:1100px"><b>Why a presigned URL</b>The URL itself grants one short download of one file. The worker never gets a key that could read or change the bucket.</div>
+      ["b", 0, 90, 260, 96, "ui", `<b>Browser</b><small>uploads a manual</small>`],
+      ["a", 380, 90, 300, 96, "code", `<b>compliance-api</b><small>stores it</small>`],
+      ["s", 800, 0, 260, 96, "data", `<b>S3</b>`],
+      ["w", 800, 190, 260, 96, "ai", `<b>ai-worker</b><small>no S3 credentials</small>`],
+    ], [["b", "r", "a", "l"], ["a", "r", "s", "l", "data", { f: 0.3 }], ["w", "l", "a", "r", "ai", { t: 0.75 }], ["w", "t", "s", "b", "data", { dash: "6 5" }]],
+    [[440, 228, "1. asks for a URL", "ai"], [946, 132, "2. downloads"]])}
+    <div class="card" style="margin-top:34px;max-width:1000px"><b>Presigned URL</b>One short download of one file; no bucket key.</div>
     ${src("compliance-api/app/internal.py, ai-worker/worker/api.py")}
   </div>`,
 };
@@ -1039,27 +1042,23 @@ V["n-s3"] = {
 V["n-claude"] = {
   crumb: "System Architecture & Data Flow", title: "Claude API: four kinds of call",
   html: () => `<div class="v"><div class="grid2">
-    <div class="card ai"><b>Planner</b>One structured call per run: the request and the library → a checklist with a reason per requirement. <small>prompt plan_v2.md</small></div>
-    <div class="card ai"><b>Decompose</b>One structured call: the requirement → its obligations (1 to 10). <small>prompt assess_v2.md</small></div>
-    <div class="card ai"><b>Agent turns</b>Tools bound; the model chooses the next calls or stops. Prompt caching on these turns only. <small>up to 10 tool calls in all</small></div>
-    <div class="card ai"><b>Finalize</b>One structured call over the whole transcript, no tools: labels, quotes, rationale, fix.</div>
+    <div class="card ai"><b>Planner</b>request → checklist</div>
+    <div class="card ai"><b>Decompose</b>requirement → obligations</div>
+    <div class="card ai"><b>Agent turns</b>choose the next tool calls (cached)</div>
+    <div class="card ai"><b>Finalize</b>labels and exact quotes</div>
   </div>
-  <div class="grid2" style="margin-top:26px">
-    <div class="card"><b>Model</b><span class="mono">claude-opus-5-5</span>. Prompts are versioned files in Git; the version is stored on every finding and sent to Langfuse.</div>
-    <div class="card code"><b>Invalid output</b>A structured answer that does not match its schema gets one repair attempt. If that fails too, the job fails without a retry: another attempt would pay for the whole run again.</div>
-  </div>${src("ai-worker/worker/agent/nodes.py, planning.py, prompts/")}</div>`,
+  <p class="note" style="margin-top:26px">Model ${chip("claude-opus-5-5")}. Invalid output gets one repair attempt, then the job fails without a retry.</p>
+  ${src("ai-worker/worker/agent/nodes.py, planning.py, prompts/")}</div>`,
 };
 
 V["n-emb"] = {
   crumb: "System Architecture & Data Flow", title: "OpenAI embeddings: only the API calls them",
   html: () => `<div class="v"><div class="grid2">
-    <div class="card data"><b>At ingestion</b>Each chunk's heading path and text, in batches of 100. Stored as <span class="mono">vector(1536)</span> on the chunk.</div>
-    <div class="card data"><b>At search</b>The query, once per search. pgvector's HNSW index then finds the 50 chunk vectors nearest by cosine distance.</div>
+    <div class="card data"><b>At ingestion</b>every chunk, in batches of 100</div>
+    <div class="card data"><b>At search</b>the query, once per search</div>
   </div>
-  <div class="grid2" style="margin-top:26px">
-    <div class="card"><b>Model</b><span class="mono">text-embedding-3-large</span>, shortened to 1536 dimensions, which the model supports natively.</div>
-    <div class="card"><b>Tests and the local stack</b>A fake embedder by default: deterministic vectors from the words, with no network and no cost. The evaluation refuses to run on it.</div>
-  </div>${src("compliance-api/app/retrieval/embeddings.py")}</div>`,
+  <p class="note" style="margin-top:26px">Model ${chip("text-embedding-3-large")}, 1536 dimensions.</p>
+  ${src("compliance-api/app/retrieval/embeddings.py")}</div>`,
 };
 
 /* ---------- Slide 4: manuals to evidence ---------- */
@@ -1074,7 +1073,7 @@ V["ing-parse"] = {
       <div class="arrow-r" style="height:360px">→</div>
       <div class="card" style="font-size:18px"><b>What each paragraph stores</b><small style="margin-bottom:6px">the text, plus a list and a level: no number</small>${stored}</div>
       <div class="arrow-r" style="height:360px">→</div>
-      <div class="card code" style="font-size:18px"><b>What AeroProof rebuilds</b>
+      <div class="card code" style="font-size:18px"><b>What ReguAir rebuilds</b>
         <div class="note" style="margin-top:8px">section path</div><div class="path" style="font-size:20px">OM-A 4.1.d</div>
         <div class="note" style="margin-top:12px">context</div><div class="mono" style="font-size:15.5px">OM-A &gt; 4 Records &gt; 4.1 Retention</div>
         <div class="note" style="margin-top:12px">text</div><div>d. Training records of each crew member are retained for 3 years after the crew member leaves the operator.</div></div>
