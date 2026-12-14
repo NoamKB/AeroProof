@@ -1,13 +1,15 @@
-# AeroProof
+# ReguAir
 
-AI-assisted compliance assessment for aviation operators. AeroProof checks an operator's manuals (OM-A…D, SMS,
+*Formerly AeroProof: the repository, AWS resources and database keep that name.*
+
+AI-assisted compliance assessment for aviation operators. ReguAir checks an operator's manuals (OM-A…D, SMS,
 training) against a library of regulatory requirements and produces an **evidence-linked compliance matrix**:
 for each requirement, a status, verified quotes from the manuals, the agent's rationale and a suggested fix.
 
 It is decision support, not a compliance authority: the AI proposes, compliance-api verifies the quotes and
 computes the status, and a person reviews every finding.
 
-**Live demo:** https://djlguxf66f5bg.cloudfront.net (sign-in required)
+**Live demo:** https://reguair.com (sign-in required)
 
 ## How it works
 

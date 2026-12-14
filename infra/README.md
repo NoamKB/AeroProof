@@ -6,7 +6,8 @@ a short project).
 
 - **Account:** the shared course account. Never modify resources we did not create (for example
   the existing GitHub OIDC provider).
-- **Region:** `eu-north-1` (Stockholm) for everything.
+- **Region:** `eu-north-1` (Stockholm) for everything, except the CloudFront certificate (ACM in
+  `us-east-1`, which CloudFront requires); CloudFront and Route 53 are global.
 - **Tags:** every resource carries `Project=aeroproof` and `Owner=noam`.
 - **Local development** uses none of this: `docker-compose.local.yml` runs moto instead, and
   [local/init_local_aws.py](local/init_local_aws.py) creates the same queues and bucket there.
@@ -31,6 +32,8 @@ a short project).
 | SSM parameter (SecureString) | `/aeroproof/prod/env` | 5.5c |
 | IAM role (GitHub Actions CD, OIDC) | `aeroproof-github-cd` | 5.6 |
 | CloudFront distribution | `aeroproof-cdn` (`E3AJQ61VXBUP8A`) | M9 |
+| Route 53 domain + hosted zone | `reguair.com` (`Z0031852EQN5603ZEUPS`) | R24 |
+| ACM certificate (`us-east-1`) | `reguair.com`, `www.reguair.com` | R24 |
 | CloudWatch alarm | `aeroproof-dlq-not-empty` | M9 |
 | RDS manual snapshot | `aeroproof-db-pre-m9-reset` (the database before the M9 reset; synthetic data only, deletable after the demo) | M9 |
 
@@ -985,8 +988,9 @@ by the first CD run (it can only be exercised from a GitHub Actions run on `main
 
 ## CloudFront: `aeroproof-cdn` (HTTPS in front of the app host, M9)
 
-**Resource:** the public HTTPS address of AeroProof, `https://djlguxf66f5bg.cloudfront.net`
-(distribution `E3AJQ61VXBUP8A`). Browsers talk TLS to CloudFront; CloudFront talks plain HTTP to
+**Resource:** the public HTTPS entry of the app, `https://reguair.com` and `https://www.reguair.com`
+(alternate domain names, since 2026-12-14, decisions R24), also reachable at the distribution's own address
+`https://djlguxf66f5bg.cloudfront.net` (distribution `E3AJQ61VXBUP8A`). Browsers talk TLS to CloudFront; CloudFront talks plain HTTP to
 the EC2 port 80 (the frontend). decisions.md R23.
 
 **Region:** global (CloudFront); the origin is in `eu-north-1`.
@@ -995,7 +999,8 @@ the EC2 port 80 (the frontend). decisions.md R23.
 
 | Setting | Value | Why |
 |---|---|---|
-| Certificate | CloudFront default (`*.cloudfront.net`) | No custom domain. With the default certificate CloudFront keeps its default TLS policy (old TLS versions stay allowed for old clients); browsers negotiate TLS 1.2/1.3 |
+| Alternate domain names | `reguair.com`, `www.reguair.com` | The public address (R24); Route 53 aliases point both at the distribution (next section) |
+| Certificate | ACM `b50cf91e-2bd2-4c78-aee5-ce85fb95f658` (`us-east-1`), SNI only, minimum `TLSv1.2_2025` | Covers both names. The `*.cloudfront.net` address keeps CloudFront's default certificate. (M9 to 2026-12-13: default certificate only, no custom domain) |
 | Viewer protocol | `redirect-to-https` | Plain HTTP gets a 301 to HTTPS |
 | Origin | `ec2-13-53-103-7.eu-north-1.compute.amazonaws.com` (the Elastic IP's DNS name; CloudFront needs a name, not an IP), port 80, `http-only`, read timeout 60 s | The origin has no certificate. **This leg is not TLS-encrypted** (R23 limitation) |
 | Origin custom header | `x-origin-verify: <ORIGIN_VERIFY_SECRET>` | The frontend answers 403 without it: only this distribution can use the origin. CloudFront overwrites a viewer-sent header of the same name. The value is visible to anyone who can read the distribution config in the shared account |
@@ -1032,13 +1037,47 @@ unset SECRET
 ```bash
 aws cloudfront get-distribution --id E3AJQ61VXBUP8A \
   --query 'Distribution.{status:Status,domain:DomainName,viewer:DistributionConfig.DefaultCacheBehavior.ViewerProtocolPolicy,cache:DistributionConfig.DefaultCacheBehavior.CachePolicyId,origin:DistributionConfig.Origins.Items[0].CustomOriginConfig.OriginProtocolPolicy}'
-bash infra/smoke.sh https://djlguxf66f5bg.cloudfront.net "$(git rev-parse origin/main)" http://13.53.103.7
+bash infra/smoke.sh https://reguair.com "$(git rev-parse origin/main)" http://13.53.103.7
 ```
 
 Expected: `Deployed`, `redirect-to-https`, `4135ea2d-…` (CachingDisabled), `http-only`; the smoke test
 passes (it also shows the Elastic IP does not answer from the internet).
 
-**GitHub variables (CD):** `APP_URL=https://djlguxf66f5bg.cloudfront.net`, `ORIGIN_URL=http://13.53.103.7`.
+**GitHub variables (CD):** `APP_URL=https://reguair.com` (since 2026-12-14; before: the `*.cloudfront.net` address), `ORIGIN_URL=http://13.53.103.7`.
+
+---
+
+## Route 53 and ACM: `reguair.com` (custom domain, R24)
+
+**Resource:** the domain `reguair.com`, registered in Route 53 in the course account, with its hosted zone
+`Z0031852EQN5603ZEUPS`, and the ACM certificate that CloudFront presents for it. Created by the owner on
+2026-12-14. decisions.md R24.
+
+**Region:** Route 53 is global; the certificate is in `us-east-1` (CloudFront uses only certificates from there).
+
+**Configuration:**
+
+| Item | Value |
+|---|---|
+| Domain registration | `reguair.com`, registered 2026-12-14, expires 2027-12-14, **auto-renew off** |
+| Hosted zone records | `reguair.com` and `www.reguair.com`: `A` and `AAAA` alias records to `djlguxf66f5bg.cloudfront.net`; one ACM validation `CNAME` per name (keep them: ACM renews through them) |
+| Certificate | `arn:aws:acm:us-east-1:228281126655:certificate/b50cf91e-2bd2-4c78-aee5-ce85fb95f658`: Amazon-issued, RSA-2048, DNS-validated, names `reguair.com` and `www.reguair.com`, renews automatically while it is in use and the CNAMEs stay |
+
+**Tags:** none on the hosted zone or the certificate (exception to the tag rule above, not yet fixed).
+
+**Verification:**
+
+```bash
+aws route53 list-resource-record-sets --hosted-zone-id Z0031852EQN5603ZEUPS \
+  --query "ResourceRecordSets[?Type=='A'||Type=='AAAA'].[Name,Type,AliasTarget.DNSName]" --output table
+aws acm describe-certificate --region us-east-1 \
+  --certificate-arn arn:aws:acm:us-east-1:228281126655:certificate/b50cf91e-2bd2-4c78-aee5-ce85fb95f658 \
+  --query 'Certificate.{status:Status,names:SubjectAlternativeNames,inUse:InUseBy}'
+curl -sI https://www.reguair.com | head -1
+```
+
+Expected: four alias records to `djlguxf66f5bg.cloudfront.net.`; `ISSUED`, both names, in use by the
+distribution; an HTTP response line (a `307` to `/login` when signed out).
 
 ---
 

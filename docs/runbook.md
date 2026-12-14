@@ -12,8 +12,8 @@ export AWS_REGION=eu-north-1   # all AeroProof resources are in Stockholm
 
 | What | Value |
 |---|---|
-| Public URL | `https://djlguxf66f5bg.cloudfront.net` (CloudFront, decisions R23). The Elastic IP `13.53.103.7` no longer answers from the internet |
-| SSM tunnel UI | `http://localhost:3080` after opening the tunnel (§7): for sign-in with the real password and for real manuals |
+| Public URL | `https://reguair.com` (also `www.reguair.com`; CloudFront, decisions R23, R24). The distribution's own address `https://djlguxf66f5bg.cloudfront.net` still works. The Elastic IP `13.53.103.7` no longer answers from the internet |
+| SSM tunnel UI | `http://localhost:3080` after opening the tunnel (§7): operator checks; not required for sign-in or the real manuals since R24 |
 | EC2 instance | `i-09dcdf81daba8fa24` (`aeroproof-app`) |
 | Database | RDS `aeroproof-db` |
 | Queues | `aeroproof-jobs`, dead-letter queue `aeroproof-jobs-dlq` |
@@ -25,7 +25,7 @@ export AWS_REGION=eu-north-1   # all AeroProof resources are in Stockholm
 **1a. Does the app answer?** No AWS login needed.
 
 ```bash
-curl -i --max-time 10 https://djlguxf66f5bg.cloudfront.net/health   # CloudFront → frontend → API health
+curl -i --max-time 10 https://reguair.com/health   # CloudFront → frontend → API health
 ```
 
 - **Good:** `{"status":"ok","service":"compliance-api","version":"<commit sha>","db":"ok"}`. The frontend (port 80,
@@ -119,7 +119,7 @@ reads of documents, requirements and runs through the UI proxy), then runs the p
 The public smoke test by hand (no AWS login, no password; prints one line per check):
 
 ```bash
-bash infra/smoke.sh https://djlguxf66f5bg.cloudfront.net "$(git rev-parse origin/main)" http://13.53.103.7
+bash infra/smoke.sh https://reguair.com "$(git rev-parse origin/main)" http://13.53.103.7
 ```
 
 ---
@@ -157,8 +157,8 @@ matters only if nothing deploys for two weeks.
 2. **About 30 minutes before**, after the budget keeper's last stop (demo at 17:00 → after 16:00): run section 3
    and wait for green (it includes both smoke tests).
 3. Run the public smoke test (§3) and the DLQ and alarm checks in 2a (0, `OK`).
-4. Signing in with the real password and uploading real manuals: only through the SSM tunnel (§7), until the
-   CloudFront → EC2 leg is encrypted (owner rule, decisions R23). The HTTPS address is for showing the app.
+4. The demo runs on `https://reguair.com`: sign in with the reviewer password, real manuals included (decisions
+   R24; the CloudFront → EC2 leg is still plain HTTP inside AWS, accepted by the owner).
 
 ---
 
@@ -316,7 +316,8 @@ Tests, the same as CI runs them. Run each line from the repo root. use (command)
 ## 7. Authenticated testing on AWS (through an SSM tunnel)
 
 Since M9 the public address is HTTPS through CloudFront, but the CloudFront → server leg is plain HTTP inside AWS.
-So the real password and the real manuals go only through an SSM tunnel (owner rule, decisions R23). An SSM tunnel
+Until 2026-12-14 the real password and the real manuals went only through an SSM tunnel (R23); since R24 the public
+domain is allowed for both, and the tunnel remains for operator checks and when the public path is down. An SSM tunnel
 forwards a port on your Mac to a port on the server, inside the encrypted SSM connection. On the server, the
 tunnel UI is a second frontend on `127.0.0.1:3080` (no CloudFront check, no `Secure` cookie: the browser talks to
 `http://localhost`); the API listens on `127.0.0.1:8000` (decisions R22, R23). To run an assessment on AWS before M7 without the
